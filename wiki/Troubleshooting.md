@@ -66,6 +66,32 @@ This is fixed — a learned threshold may now be *more patient* than configured,
 
 The tools now detect this: a run of silence on a channel that always has neighbours is treated as a stall, logged once, and the interface is rebuilt. If you are using something else, add that check — "no frames" and "quiet channel" are not the same thing.
 
+## The client never associates, and the log blames the driver
+
+**Cause:** a masked `wpa_supplicant.service`. It is easy to mask in a
+service-hardening pass, where it looks like an unused daemon, and the failure
+then describes the radio instead of the real problem. NetworkManager logs:
+
+```
+... driver supports Access Point (AP) mode
+... Couldn't initialize supplicant interface: Failed to D-Bus activate wpa_supplicant service
+```
+
+the second line five times, then gives up. The radio is healthy throughout —
+firmware loads, no rfkill, and the driver advertises AP mode in the line right
+above, which is what makes this read as a driver fault.
+
+```sh
+systemctl is-enabled wpa_supplicant.service
+```
+
+**Do not use `command -v wpa_supplicant` to check this.** A non-login SSH
+session has no `/usr/sbin` in `PATH`, so an installed binary looks missing and
+sends you after a packaging problem that does not exist. Use `dpkg -s` or the
+`systemctl` check above.
+
+Measured on a Raspberry Pi class box, not in a car.
+
 ## Reading the daemon's log
 
 ```sh
@@ -84,3 +110,45 @@ sudo tail -f /var/lib/carplayd/events.log
 | `device_missing` / `device_gone` | the capture adapter vanished |
 
 A `reason=3` loss at a strong signal is not a fault. That is what a head unit sends when it shuts down.
+
+### Read the events file, not the journal
+
+`/var/lib/carplayd/events.log` is on the SD card and rotates daily. The journal
+is not a substitute: Armbian keeps `/var/log` on a small zram disk, and with
+`SystemMaxUse=20M` the box held about **13 hours**.
+
+That matters because the obvious command fails silently. `journalctl -u
+carplayd --since '7 days ago'` does not warn that six of those days are gone —
+it returns a small, plausible count. On 2026-12-15 that produced "cara 0,
+carb 3" from 13 hours of data and was nearly filed as a week's result.
+
+```sh
+# the whole retained history, oldest first
+sudo sh -c 'zcat -f /var/lib/carplayd/events.log.*.gz /var/lib/carplayd/events.log.1 /var/lib/carplayd/events.log'
+
+# always check the span you actually have before trusting a count
+sudo sh -c 'zcat -f /var/lib/carplayd/events.log*' | sed -n '1p;$p' | cut -c1-19
+```
+
+Before 2026-12-15 the retained window was far shorter than the `rotate 14` in
+the logrotate config implied — about **7 days**, because something rotates a
+second time at an irregular hour most days on top of the midnight timer, so the
+count buys roughly half the days it names. It is now `rotate 30`. Measure the
+span rather than trusting either number.
+
+### Why the log used to be unreadable
+
+Until 2026-12-15 the file was **99.58% neighbourhood scan churn**: measured
+across every retained log, `CTRL-EVENT-BSS-ADDED` 55,857, `BSS-REMOVED` 55,850
+and `WPS-AP-AVAILABLE` 23,631 out of 135,904 lines, against 359 `BEACON-LOSS`
+and 50 each of `CONNECTED` and `DISCONNECTED`. They were written even with
+`debug = off`.
+
+The churn is deliberate and will not go away: carplayd sets
+`bss_expiration_age=10` and `bss_expiration_scan_count=1` so that one missed
+scan forgets an AP, without which a car that has driven off stays in
+`SCAN_RESULTS` for minutes and gets re-selected. Every neighbour at the edge of
+detection therefore drops and returns continuously. Those three events are now
+rate-limited to one line per 30 s behind `debug`, carrying a
+`xN_since_last` count. Nothing about a car was lost: `seen`, `sighting` and
+`gone` are car-scoped, carry freq/signal/BSSID, and are logged unconditionally.

@@ -94,6 +94,80 @@ func TestRealEventsAreNeverSuppressed(t *testing.T) {
 	}
 }
 
+// The neighbourhood's BSS table churn was 99.58% of the box's event log: with
+// ~20 APs at the edge of detection, every scan tick added and dropped several,
+// and each one was a line. They reached the log even with `debug = off`, because
+// they were not hunt chatter and so fell through to linkEv. Six days of
+// rotation was all that survived, which is what destroyed the before/after
+// record the cochannel_backoff experiment existed to produce.
+func TestNeighbourBSSChurnIsRateLimited(t *testing.T) {
+	cfg := defaultConfig()
+	cfg.Debug = true
+	d := &daemon{cfg: cfg, label: "cara"}
+	read := evLines(t, d)
+
+	// One scan tick in a busy garage, replayed as the box saw it.
+	tick := []string{
+		"CTRL-EVENT-BSS-ADDED 66520 78:76:89:fd:f1:d2",
+		"CTRL-EVENT-BSS-REMOVED 66518 8c:57:9b:8c:e8:64",
+		"WPS-AP-AVAILABLE",
+	}
+	for i := 0; i < 200; i++ {
+		for _, e := range tick {
+			d.logWPA(e)
+		}
+	}
+	// Three prefixes, one line each inside the window -- not 600.
+	if got := read(); len(got) != len(tick) {
+		t.Errorf("200 scan ticks produced %d lines, want %d", len(got), len(tick))
+		for _, l := range got {
+			t.Log(l)
+		}
+	}
+}
+
+// The demotion is only safe because these events say nothing a car-scoped event
+// does not say better. With `debug = off` -- the box's deployed setting -- the
+// churn must vanish completely while everything that happened to our own link
+// still lands.
+func TestChurnIsSilentWithDebugOffButRealEventsAreNot(t *testing.T) {
+	cfg := defaultConfig()
+	cfg.Debug = false
+	d := &daemon{cfg: cfg, label: "cara"}
+	read := evLines(t, d)
+
+	for i := 0; i < 50; i++ {
+		d.logWPA("CTRL-EVENT-BSS-ADDED 66520 78:76:89:fd:f1:d2")
+		d.logWPA("CTRL-EVENT-BSS-REMOVED 66518 8c:57:9b:8c:e8:64")
+		d.logWPA("WPS-AP-AVAILABLE")
+	}
+	if got := read(); len(got) != 0 {
+		t.Errorf("with debug off the churn still wrote %d lines, want 0", len(got))
+		for _, l := range got {
+			t.Log(l)
+		}
+	}
+
+	// The events that cost a link, in the same debug-off daemon.
+	real := []string{
+		"CTRL-EVENT-BEACON-LOSS",
+		"CTRL-EVENT-DISCONNECTED reason=3",
+		"CTRL-EVENT-ASSOC-REJECT status_code=17",
+	}
+	for _, e := range real {
+		d.logWPA(e)
+	}
+	got := read()
+	if len(got) != len(real) {
+		t.Fatalf("debug off suppressed real events: %d lines, want %d", len(got), len(real))
+	}
+	for i, e := range real {
+		if !strings.Contains(got[i], e) {
+			t.Errorf("line %d does not carry %q: %s", i, e, got[i])
+		}
+	}
+}
+
 // The scan line is the whole BSS list, once a second. It repeats on a change of
 // the BSSID set or on the timer, and not otherwise -- but a car appearing must
 // show up at once, since that is the moment the box exists to notice.

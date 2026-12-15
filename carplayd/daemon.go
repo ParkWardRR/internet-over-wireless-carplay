@@ -128,10 +128,38 @@ func (d *daemon) dbg(name string, args ...string) {
 // not anything has happened, and scanRepeat is how often one is allowed through
 // while it keeps repeating. 30 s keeps a visible heartbeat in the debug log at
 // 1% of the volume.
+//
+// The last three are a function of the neighbourhood, not of our cars, and were
+// missing from this list until 2026-12-15. Measured on the box that day, across
+// every retained event log: of 135,904 lines, BSS-ADDED was 55,857, BSS-REMOVED
+// 55,850 and WPS-AP-AVAILABLE 23,631 -- 99.58% of the log -- against 359
+// BEACON-LOSS and 50 each of CONNECTED and DISCONNECTED. A garage with ~20
+// visible APs sitting at the edge of detection churns the supplicant's BSS
+// table on every scan tick, and each add and drop was a line. Because they fall
+// through to linkEv rather than dbg they were written with `debug = off` too,
+// so the box's whole steady state was neighbours appearing and disappearing.
+//
+// Rate limiting is the only lever: the churn is manufactured on purpose. See
+// wpaConfig, which sets bss_expiration_age=10 and bss_expiration_scan_count=1
+// so one missed scan forgets an AP -- without which a car that has driven off
+// stays in SCAN_RESULTS for minutes and gets re-selected. Every neighbour at
+// the edge of detection therefore drops and returns continuously, by design,
+// and the expiry cannot be relaxed to quieten the log without breaking the
+// departure detection it exists for.
+//
+// They are safe to demote because they carry a BSSID and no SSID, and so say
+// nothing about whether a car is present that onScanResults does not already
+// say better: `seen`, `sighting` and `gone` are car-scoped, carry freq, signal
+// and BSSID, and are logged unconditionally. What the flood actually cost was
+// the rest of the log -- 15 rotated files held one week, which destroyed the
+// before/after record the cochannel_backoff experiment was set up to produce.
 var huntChatter = []string{
 	"CTRL-EVENT-SCAN-RESULTS",
 	"CTRL-EVENT-SCAN-STARTED",
 	"CTRL-EVENT-NETWORK-NOT-FOUND",
+	"CTRL-EVENT-BSS-ADDED",
+	"CTRL-EVENT-BSS-REMOVED",
+	"WPS-AP-AVAILABLE",
 }
 
 const scanRepeat = 30 * time.Second
@@ -141,12 +169,14 @@ func (d *daemon) logWPA(e string) {
 	if e == "" {
 		return
 	}
-	// These three fire on every hunt tick, once a second: NETWORK-NOT-FOUND
-	// alone was 90% of a drive's log volume. Even demoted to debug they are
-	// three lines a second for as long as both cars are switched off, which is
-	// most of the box's life, so they repeat on a timer and carry the count of
-	// what was suppressed. Any event that is not one of these three is a thing
-	// that actually happened and is never rate-limited.
+	// These fire on every hunt tick, once a second: NETWORK-NOT-FOUND alone was
+	// 90% of a drive's log volume, and the three BSS/WPS events were 99.58% of
+	// the box's. Even demoted to debug they are several lines a second for as
+	// long as both cars are switched off, which is most of the box's life, so
+	// they repeat on a timer and carry the count of what was suppressed. Any
+	// event that is not hunt chatter is a thing that actually happened to our
+	// link -- ASSOC-REJECT, BEACON-LOSS, the auth timeouts -- and is never
+	// rate-limited.
 	for _, p := range huntChatter {
 		if strings.HasPrefix(e, p) {
 			if d.wpaLast == nil { // a daemon built without buildLinks, i.e. a test

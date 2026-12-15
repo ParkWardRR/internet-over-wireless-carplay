@@ -29,6 +29,18 @@ This puts a small Linux box on that same car network and hands your phone a rout
 - An iPhone on **iOS 27 or newer**. The *Use For Internet* switch does not exist before that.
 - The car's CarPlay Wi-Fi password.
 
+The box needs one radio **free** for each car, which is not the same as owning
+one radio per car. If the built-in radio is already serving a rescue or
+management AP it is spoken for — an AP and a CarPlay client cannot share one
+radio — so it counts for zero and a single-car setup still needs an adapter.
+Count USB ports too, not just adapters: a USB Ethernet uplink takes one.
+
+If a client never associates and NetworkManager says it cannot activate the
+supplicant, the radio is probably fine — check
+`systemctl is-enabled wpa_supplicant.service` before suspecting the driver.
+[Troubleshooting](wiki/Troubleshooting.md) explains why that failure points at
+the wrong thing.
+
 ## Set it up
 
 **1. Get the CarPlay Wi-Fi password.**

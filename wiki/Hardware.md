@@ -14,6 +14,14 @@ Known working: the **AR9271** (`ath9k_htc`). Cheap, well supported, and does bot
 
 **One adapter per car.** They cannot be shared between two cars — a single radio can only be associated to one network at a time, so two cars on one radio means taking turns.
 
+**The requirement is one *free* radio per car, and the built-in one may count for
+zero.** On a box whose onboard radio already serves a rescue or management AP
+that radio is spoken for: an AP and a CarPlay client cannot share one radio. The
+natural reading of "one per car" is that a single-car setup needs no adapter if
+the box already has Wi-Fi, and that is wrong whenever the onboard radio has a
+job. Budget **USB ports** as well as adapters — a USB Ethernet uplink takes one,
+which on a four-port board leaves less headroom than it looks.
+
 ### Trap 1: your kernel may not have the driver
 
 The Orange Pi's vendor kernel shipped **neither `ath9k_htc` nor TUN**. The adapters bound to nothing, and the NAT64 translator could not run at all. Both had to be cross-built out of tree against the published vendor source.

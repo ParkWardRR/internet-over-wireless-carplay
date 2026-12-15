@@ -95,11 +95,24 @@ metrics = :9111
 # Cost: a second car takes ~30 s to discover instead of ~8 s. Acceptable while
 # the two cars have still never been in the garage at the same time.
 #
-# To judge it, count beacon losses per car per day before and after:
-#   journalctl -u carplayd --since '7 days ago' | grep -c 'cara CTRL-EVENT-BEACON-LOSS'
+# To judge it, count beacon losses per car per day before and after. Read the
+# events file, NOT the journal: /var/log is a 47 MB zram disk and journald is
+# capped at 20 MB, which held about 13 hours of this box. The obvious command
+# is a trap -- `--since '7 days ago'` silently returns only what survived
+# rotation, so it answers with a small plausible number and no warning. That is
+# how the first attempt to read this experiment, on 2026-12-15, got "cara 0,
+# carb 3" out of 13 hours and nearly filed it as a result.
+#   zcat -f /var/lib/carplayd/events.log* | grep -c 'cara CTRL-EVENT-BEACON-LOSS'
+# and check the span you actually have before trusting any count:
+#   zcat -f /var/lib/carplayd/events.log* | sed -n '1p;$p' | cut -c1-19
+#
 # Baseline for the week to 2026-11-25: cara 5 (5 fatal), carb 153 (2 fatal).
 # Set COCHANNEL=1 to disable the backoff entirely (the control arm). If cara's
 # count does not move, put this back to 8 -- the head unit owns it alone.
+#
+# Status 2026-12-15: UNJUDGED, and the 2026-11-25 arm cannot be recovered --
+# rotation discarded everything before 2026-12-08 while the BSS-churn flood was
+# still 99.58% of the log. The clock restarts from this deploy.
 cochannel_backoff = ${COCHANNEL:-30}
 
 # DEBUG=on during a drive assessment: every wpa event, scan, station dump,
@@ -187,11 +200,19 @@ sudo install -m 755 /tmp/carplayd /usr/local/sbin/carplayd
 sudo install -m 600 /tmp/carplayd.conf /etc/carplayd.conf
 sudo install -m 644 /tmp/carplayd.service /etc/systemd/system/carplayd.service
 sudo install -m 644 /tmp/90-carplayd.conf /etc/NetworkManager/conf.d/90-carplayd.conf
-# Lab survey writes ~1 line per car per 10 s: rotate daily, keep 14 days.
+# Lab survey writes ~1 line per car per 10 s: rotate daily, keep 30 days.
 # On the SD card, not /var/log: Armbian keeps /var/log in RAM (zram), which
 # a power cut loses.
+#
+# 14 was not 14 days. Measured on the box 2026-12-15 by reading the first and
+# last timestamp of all 15 retained files: they spanned 2026-12-08 to the
+# present, because something rotates a second time at an irregular hour most
+# days on top of the midnight timer, so the count buys half the days it names.
+# Two weeks of the cochannel_backoff experiment had already been thrown away by
+# the time anyone went to read it. 30 is the same window the comment always
+# claimed, at a volume the BSS-churn fix (daemon.go, huntChatter) cut ~200x.
 sudo mkdir -p /var/lib/carplayd; [ -f /var/log/carplayd.events ] && sudo sh -c "cat /var/log/carplayd.events >> /var/lib/carplayd/events.log && rm /var/log/carplayd.events" || true
-printf "/var/lib/carplayd/events.log {\n\tdaily\n\trotate 14\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcopytruncate\n}\n" | sudo tee /etc/logrotate.d/carplayd >/dev/null
+printf "/var/lib/carplayd/events.log {\n\tdaily\n\trotate 30\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcopytruncate\n}\n" | sudo tee /etc/logrotate.d/carplayd >/dev/null
 rm -f /tmp/carplayd /tmp/carplayd.conf /tmp/90-carplayd.conf /tmp/carplayd.service
 /usr/local/sbin/carplayd -c /etc/carplayd.conf -check >/dev/null 2>&1 || sudo /usr/local/sbin/carplayd -c /etc/carplayd.conf -check | tail -3
 [ -x ~/carplay-poc/carplay-box.sh ] && (cd ~/carplay-poc && sudo ./carplay-box.sh uninstall) || true
