@@ -44,11 +44,29 @@ argument:
 | 22 | `0x40` | 6 | high | Apple authentication chip enable |
 | 23 | `0x08` | 3 | high | WLAN hotspot via telematics ECU enable |
 
-One byte holds an antenna model, Wi-Fi Direct, client mode, AP mode, and a channel number in the high
-nibble; the next byte's low nibble is a regulatory domain with a sane value set. That is the shape a
-WLAN configuration byte would have, and the internal coherence is itself an argument that the
-overlay named these correctly — a layout like that is much harder to arrive at by accident than a
-single plausible-looking label. **Still inferred**, but not arbitrarily so.
+### Why byte 21 in particular, checked mechanically
+
+The records were verified rather than read: no two parameters sharing a datagroup and byte have
+overlapping mask bits, and every `(mask >> shift)` is self-consistent across all 30.
+
+All four bytes in this block **tile exactly** — each accounts for all eight bits with no gap and no
+overlap. So tiling alone is not the argument; it is simply what a correctly reconstructed dataset
+looks like. The discriminator is **homogeneity**:
+
+| Byte | Coverage | Fields | Of which WLAN |
+|---|---|---|---|
+| 20 | `0xFF` | 8 | 2 — the rest are PIM, SMS, email, codec |
+| **21** | **`0xFF`** | **5** | **5 — all of them** |
+| 22 | `0xFF` | 5 | 1 — the rest are USB/iPod |
+| 23 | `0xFF` | 7 | 1 — the rest are USB/iPod/cover art |
+
+**Byte 21 is the only byte in the block that is entirely WLAN**: an antenna model, Wi-Fi Direct,
+client mode, AP mode, and a 4-bit channel field in the high nibble, with nothing else in it. A
+fully-tiled homogeneous byte with single-bit enables below a 4-bit field is a real bitfield layout,
+not a guess assembled per-parameter.
+
+That supports *"this byte is the WLAN configuration"*. It does **not** make `WLAN_CHANNEL` mean what
+it is called — the names stay **inferred** exactly as stated above.
 
 ## 1. "One channel" is filed as unlikely to move. It may be coded.
 
@@ -65,16 +83,40 @@ python -m capabilities.coding.tools.read_coding   --host <HU> -o car.ncd
 python -m capabilities.coding.tools.decode_coding car.ncd --dg 3003
 ```
 
-Compare the decoded `WLAN_CHANNEL` against the channel `iw` already reports:
+**The read does not need the APs up** — coding is read over the diagnostic link, so both cars can be
+read in one sitting and compared against each other, independent of when either was last driven.
 
-| Coded value reads | Conclusion |
+### What is already measured
+
+Both cars have been counted off the box's own event log (2026-12-08 → 2026-12-15): **342 sightings,
+100% on 2462 MHz / channel 11**, one BSSID each, every association at `freq=2462`. Two independently
+delivered cars on the same channel.
+
+### What that measurement does and does not imply
+
+It has been read as leaning negative, on the grounds that `WLAN_CHANNEL`'s default is `1` and two
+cars would both have to be coded away from default. **That inference does not hold, and the reason
+matters for how the outcomes below are ranked.**
+
+The `default` in a coding dataset is *the dataset's* default — not what a delivered car carries.
+Factory coding writes per-VO values at build, so two cars of the same market and model family are
+coded **alike**, and both landing on 11 is exactly what a correctly-functioning `WLAN_CHANNEL` would
+produce on two US-market cars. The measurement is therefore **consistent with both hypotheses** and
+does not discriminate between them. It is still worth having on the record before the read, which is
+why it is here.
+
+One consequence: *differs between the two cars* is **unlikely**, not likely — same market, same
+coding. It is a weak test rather than the decisive one.
+
+| Coded value reads | What it establishes |
 |---|---|
-| **11**, matching the observed AP | The parameter governs this radio. The channel is movable, and `WLAN_DOMAIN` bounds how far |
-| **1** (the default) while the AP sits on 11 | It governs something else, or the HU auto-selects. The limit stands — now for a known reason instead of a presumed one |
-| **differs between the two cars** while both APs sit on channel 11 | Settles it negatively in a single step. Two cars makes this cheap |
+| **1** on both, while both APs sit on 11 | **Refutes cleanly.** The parameter governs something else, or the HU auto-selects. The limit stands, now for a known reason rather than a presumed one |
+| **differs between the two cars**, both APs on 11 | **Refutes cleanly** — but unlikely to occur, for the reason above |
+| **11** on both | **Supports, does not prove.** Channel 11 is a common FCC-domain choice, so a hardcoded or auto-selected 11 would look identical. Proof needs a write, which is outside this project's rules |
 
-Worth running even expecting the negative: it converts "unlikely to move" from a presumption into a
-finding, which is the standard this project holds itself to everywhere else.
+So the honest shape of this test: **it can refute in one sitting, and it can only support.** Worth
+running anyway — it converts "unlikely to move" from a presumption into a finding, which is the
+standard this project holds itself to everywhere else.
 
 Two cautions if it comes back positive. **`WLAN_DOMAIN` is a regulatory setting** — do not widen it
 past your own jurisdiction; on a US car FCC-11 is the lawful value and `STRICT` is a restriction, not
@@ -104,16 +146,32 @@ relevant fault is `B7F87A`, and de-blocking it needs dealer ISTA.
 
 ## 3. Off-air instrumentation for drive tests
 
-Everything the box learns about the link, it learns **over the air it is trying to measure** —
-`findings.md` already shows the measurement competing with the thing measured. The OBD-II diagnostic
-Ethernet is a second path to the head unit that consumes no airtime.
+**Narrowed from the original framing.** This section first argued that the instrument and the
+subject share one channel, so measurement needs a second path. Part of that was wrong, and the
+correction came from the host side rather than the car: the box was also destroying its own record,
+where no radio is involved and the fix was free — 99.58% of the event log was neighbourhood scan
+churn, and the `cochannel_backoff` baseline arm was rotated away before anyone read it.
+
+With the log readable, **rate is already answerable off-air for nothing**: 152 beacon losses per
+connected-hour on one car against 29 on the other, over 2.28 and 0.41 connected hours. That is a
+number this section originally claimed was impossible without a cable, and it needed no cable.
+
+So the case narrows to the part that survives. **ENET earns its place for *cause*, not *rate*.** The
+box's own log can say the AP went quiet and how often; only the head unit can say **why**. That is
+the one question no amount of host-side work reaches.
 
 **Scope: an instrument for `drive-runbook.md`, not a production dependency.** It needs a cable in the
-OBD port — fine for an instrumented drive, not for a garage box.
+OBD port — fine for an instrumented drive, not for a garage box. It does not fix the forwarded-path
+health check or the departure signal, which are production problems.
 
-### `docs/obd-enet.md` does not need executing
+### Most of `docs/obd-enet.md` does not need executing — with one exception
 
-That doc is an unexecuted plan whose pinout is marked "verify with a multimeter". The verification
+**The exception first, so it does not get folded into the "answered" pile:** the doc's instruction to
+**check RJ45 pin 6 with a multimeter still stands, unchanged.** Its cost is the same as it ever was,
+its failure mode is silent, and cheap cables are reported missing that pin. Nothing below replaces
+it.
+
+The rest is an unexecuted plan whose pinout is marked "verify with a multimeter". That verification
 exists:
 
 | Claim | Label | Detail |
@@ -139,9 +197,13 @@ internet route leads through it.**
 | `WLAN_CHANNEL` governs the CarPlay radio | A coded value that does not track the observed channel, on either car |
 | The overlay's WLAN names are right at all | Any one of them decoding to a value outside its stated set |
 | No IP path from OBD to the Wi-Fi side | Any response from a second address on the diagnostic link |
-| The ENET pinout | A multimeter, in two minutes — still worth doing before trusting a cheap cable, since reviews report RJ45 pin 6 missing |
+| The ENET pinout | A multimeter, in two minutes — **still worth doing**, see the exception above: reviews report RJ45 pin 6 missing on cheap cables |
 
 ---
 
-*Contributed 2026-12-15 from firmware-derived coding data. No car was connected. Per the contribution
-standard: nothing here is a measurement, and §1 is the only part checkable without a write.*
+*Contributed 2026-12-15 from firmware-derived coding data. No car was connected to produce it. Per the
+contribution standard: nothing originating here is a measurement, and §1 is the only part checkable
+without a write. Revised the same day after review — the bitfield argument was sharpened to
+homogeneity (all four bytes tile, so tiling alone proved nothing), §1's outcome table was re-ranked,
+§3 was narrowed from rate to cause, and the pin-6 check was pulled out of the "answered" pile. The
+measured figures quoted in §1 and §3 are the project's own, not mine.*

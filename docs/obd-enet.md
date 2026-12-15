@@ -1,8 +1,9 @@
 # OBD-II ENET exploration (P5)
 
-> **Partly answered without running it.** The pinout no longer needs verifying, and **step 6 has an
-> answer: there is no head-unit IP behind the gateway**, so the planned scan for one will find
-> nothing. HSFZ tunnels through the gateway's single address, addressing ECUs by a one-byte target in
+> **Partly answered without running it — but keep the multimeter.** The pin-6 continuity check below
+> still stands: same cost as ever, silent failure mode, and cheap cables are reported missing it.
+> What is answered is the *documentation* of the pinout, and **step 6: there is no head-unit IP
+> behind the gateway**, so the planned scan for one will find nothing. HSFZ tunnels through the gateway's single address, addressing ECUs by a one-byte target in
 > the header. That confirms this doc's own expectation — the ZGW is not an IP router and no internet
 > route leads through it. See [head-unit-coding.md](head-unit-coding.md#3-off-air-instrumentation-for-drive-tests)
 > for the sourced pinout, the pin-8 activation bridge, the port numbers and the voltage requirement.
