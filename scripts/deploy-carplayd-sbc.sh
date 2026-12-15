@@ -110,10 +110,28 @@ metrics = :9111
 # Set COCHANNEL=1 to disable the backoff entirely (the control arm). If cara's
 # count does not move, put this back to 8 -- the head unit owns it alone.
 #
-# Status 2026-12-15: UNJUDGED, and the 2026-11-25 arm cannot be recovered --
-# rotation discarded everything before 2026-12-08 while the BSS-churn flood was
-# still 99.58% of the log. The clock restarts from this deploy.
-cochannel_backoff = ${COCHANNEL:-30}
+# Status 2026-12-15: the 2026-11-25 arm cannot be recovered -- rotation
+# discarded everything before 2026-12-08 while the BSS-churn flood was still
+# 99.58% of the log. What survived of it is one week at backoff 30: cara 347
+# beacon losses over 2.28 connected hours (152/connected-hour, 36 sessions),
+# carb 12 over 0.41 h (29/connected-hour).
+#
+# THE CONTROL ARM IS RUNNING, started 2026-12-15T11:57:21-0800. The default below
+# is 1 -- the backoff fully off, every hunt tick scanning, ~7% co-channel duty
+# cycle -- and NOT 30, deliberately: a redeploy that silently restored the
+# treatment arm mid-experiment is exactly how the last attempt was lost. 1 vs 30
+# is a 30x contrast in scan duty cycle, the widest this box can produce; 8 vs 30
+# was never going to be readable.
+#
+# Judge it with the events file, not the journal, and check the span first:
+#   zcat -f /var/lib/carplayd/events.log* | grep -c 'cara CTRL-EVENT-BEACON-LOSS'
+#   zcat -f /var/lib/carplayd/events.log* | sed -n '1p;$p' | cut -c1-19
+# Normalise by connected time, not per day: the arms will not have equal
+# exposure, and the 2026-11-25 baseline's failure to do this is half of why it
+# could not be read.
+#
+# When the arm ends, set this back to 30 or 8 and say so here with the date.
+cochannel_backoff = ${COCHANNEL:-1}
 
 # DEBUG=on during a drive assessment: every wpa event, scan, station dump,
 # neighbour table and leave decision. Off by default -- it writes roughly a
