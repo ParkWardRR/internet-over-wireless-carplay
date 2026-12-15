@@ -177,7 +177,7 @@ See [docs/findings.md](docs/findings.md) for what the measurements showed — in
 
 | Fact | Source | Checked |
 |---|---|---|
-| **The CarPlay AP** (both cars): 2.4 GHz channel 11, HT20, one stream; beacon offers WPA + WPA2 with a **TKIP group cipher** (iOS calls it "Weak Security"); negotiated **WPA2-PSK / CCMP pairwise / TKIP group**, Wi-Fi 4. The 802.11u Interworking **Internet bit is clear**; no Apple Device IE | `iw` scan + carplayd on both cars | ✅ 2026-11-03, re-confirmed on the F22 2026-11-14 |
+| **The CarPlay AP** (both cars): 2.4 GHz channel 11, HT20, one stream; beacon offers WPA + WPA2 with a **TKIP group cipher** (iOS calls it "Weak Security"); negotiated **WPA2-PSK / CCMP pairwise / TKIP group**, Wi-Fi 4. The 802.11u Interworking **Internet bit is clear**; no Apple Device IE | `iw` scan + carplayd on both cars | ✅ 2026-11-03, re-confirmed on the F22 2026-11-14. Channel re-counted 2026-12-15 over a week of log: **342 sightings, 100% on 2462 MHz**, one BSSID per car, all 50 associations on 2462 — two independently delivered cars on one channel |
 | DHCP gives 172.16.224.0/24 with **no router and no DNS**. Head unit is the AP at `172.16.224.1` and sends **no IPv6 RAs**. A **second client is allowed** and there is no client isolation, so the box can sit next to the phone | the box; [gearshifters](https://gearshifters.org/bmw/how-to-find-bmw-carplay-password/) copy of the Bimmerfest post; [Apple forum 76449](https://developer.apple.com/forums/thread/76449) | ✅ |
 | Phone ↔ box traffic is **relayed by the head unit** (no TDLS), so the box's RSSI to the car is not the phone's path quality — and every forwarded byte crosses the air twice, competing with CarPlay's own stream. Saturating it reached **2051 ms** round trip and dropped the CarPlay session | measured | ✅ 2026-11-16 |
 | `ath9k_htc` reports `tx_retries`, `tx_failed`, `tx_duration` and `rx_duration` as **always 0** — they are unimplemented. Judge the link by its MCS rate instead. `iw survey dump` returns nothing on it either | measured | ✅ 2026-11-16 |
@@ -203,6 +203,8 @@ See [docs/findings.md](docs/findings.md) for what the measurements showed — in
 ## Roadmap
 
 The short version: **get both cars in the garage at once, and tap the switch on both phones.** Two cars served simultaneously is now done; what it did not show is either phone actually *using* the link while both were up. That drive also settles whether a phone really uses NAT64.
+
+**One thing moved ahead of the gate on 2026-12-15: the box can now keep a week of its own log.** It could not before — the event log was 99.58% neighbourhood scan churn, which held retention to about a week and quietly destroyed the baseline arm of a co-channel experiment before anyone read it, and the journal is no fallback at ~13 hours. Every remaining roadmap item is judged by reading that log, so this was load-bearing rather than tidy-up. Fixed, deployed and measured: **~1,164 lines/h → zero in a 13-minute steady-state window.**
 
 Full roadmap, acceptance criteria and open items: **[docs/status.md](docs/status.md)**.
 
