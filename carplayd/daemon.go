@@ -902,9 +902,14 @@ func (d *daemon) decideLeave(sig int, now time.Time) (dec leaveDecision) {
 	// baseline tracking it, then death, no goodbye, and a phone left holding a
 	// dead route. tx_failed rising is the only advance warning, and it gave
 	// about 8 s of it.
+	// Compared against the window exactly rather than against the rounded
+	// failPerSec: a per-second integer quantises the threshold by the window
+	// length, which used to mean a sustained rate just under a learned floor
+	// never fired at all, and every quantised-away sample reset this timer too.
 	var failing bool
 	if sc.FailRate > 0 {
-		d.belowFail, failing = sustain(d.belowFail, now, d.failPerSec >= sc.FailRate, d.cfg.LeaveFor)
+		over, ok := failRateAtLeastOf(d.failSamples, sc.FailRate)
+		d.belowFail, failing = sustain(d.belowFail, now, ok && over, d.cfg.LeaveFor)
 	}
 	// The whole leave decision, every poll: which threshold is in play, how
 	// long the signal has sat under it, and what the trend baseline makes of

@@ -176,3 +176,72 @@ func ids(cs []Car) []string {
 	}
 	return out
 }
+
+// failRate truncated toward zero, which biased the rule late at exactly the
+// thresholds learn.go produces: over a ~5 s window the quantum is ~5 failures,
+// so a sustained rate just under a low learned floor never fired at all.
+func TestFailRateRoundsRatherThanTruncating(t *testing.T) {
+	// 14 failures over 5 s is 2.8/s. Truncation reported 2.
+	if got, ok := failRate(0, 14, 5*time.Second); !ok || got != 3 {
+		t.Errorf("failRate(0,14,5s) = %d, want 3 (2.8 rounded)", got)
+	}
+	// Rounding must not invent a rate either: 11/5s = 2.2 is still 2.
+	if got, ok := failRate(0, 11, 5*time.Second); !ok || got != 2 {
+		t.Errorf("failRate(0,11,5s) = %d, want 2 (2.2 rounded)", got)
+	}
+}
+
+// The decision compares exactly, so the threshold does not get quantised by
+// however long the window happens to be. This is the case that used to be
+// impossible to trip: 2.8/s against a learned floor of 3 reported 2 and never
+// fired, and every such sample also reset the sustain timer.
+func TestFailRateAtLeastIsNotQuantisedByTheWindow(t *testing.T) {
+	// 2.8/s is below a threshold of 3 -- exactly, and it must say so.
+	if over, ok := failRateAtLeast(0, 14, 5*time.Second, 3); !ok || over {
+		t.Errorf("14 over 5s = 2.8/s counted as >= 3/s")
+	}
+	// 15 over 5 s is exactly 3.0/s and must count: >= is the comparison the
+	// caller documents.
+	if over, ok := failRateAtLeast(0, 15, 5*time.Second, 3); !ok || !over {
+		t.Errorf("15 over 5s = 3.0/s did not count as >= 3/s")
+	}
+	// The same true rate must give the same answer at any window length, which
+	// is the property rounding alone does not provide. 3/s over a 3.2 s window
+	// is 9.6 failures, so 10 is over and 9 is under -- at a window length that
+	// no per-second integer can represent.
+	if over, ok := failRateAtLeast(0, 10, 3200*time.Millisecond, 3); !ok || !over {
+		t.Errorf("10 over 3.2s = 3.125/s did not count as >= 3/s")
+	}
+	if over, ok := failRateAtLeast(0, 9, 3200*time.Millisecond, 3); !ok || over {
+		t.Errorf("9 over 3.2s = 2.81/s counted as >= 3/s")
+	}
+}
+
+// The guards have to behave like failRate's: a restarted counter is not a
+// failing link, and there is nothing to compare without elapsed time.
+func TestFailRateAtLeastGuards(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		prev, cur int
+		elapsed   time.Duration
+		threshold int
+	}{
+		{"counter went backwards", 100, 5, 5 * time.Second, 3},
+		{"no elapsed time", 0, 50, 0, 3},
+		{"negative previous", -1, 50, 5 * time.Second, 3},
+		{"no threshold", 0, 50, 5 * time.Second, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if over, ok := failRateAtLeast(tc.prev, tc.cur, tc.elapsed, tc.threshold); ok || over {
+				t.Errorf("got over=%v ok=%v, want false/false", over, ok)
+			}
+		})
+	}
+}
+
+// A high rate over a short window must not overflow the cross-multiplication.
+func TestFailRateAtLeastDoesNotOverflow(t *testing.T) {
+	if over, ok := failRateAtLeast(0, 1<<30, time.Second, 1); !ok || !over {
+		t.Error("a very large failure count did not compare as over the threshold")
+	}
+}

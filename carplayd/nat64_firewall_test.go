@@ -175,3 +175,69 @@ func TestNoNAT64MeansNoPublicCounter(t *testing.T) {
 		t.Fatalf("counter declared on a box with no translator:\n%s", rs)
 	}
 }
+
+// The forward chain and stas() must name the same set of interfaces. They used
+// to be able to disagree: forward fell back to cfg.STA for a car with no STA of
+// its own, while stas() -- which drives the input chain and every reject -- only
+// falls back when NO car has one. A config with a mixed STA assignment therefore
+// counted and rejected traffic on an interface the input chain never named,
+// leaving a live car link completely unfiltered, which is the case
+// firewall.go:31-33 exists to prevent.
+//
+// Asserted as a set rather than against the ruleset text, so reordering or
+// rewording the rules does not break it.
+func TestForwardChainAndStasNameTheSameInterfaces(t *testing.T) {
+	cfg := nat64Cfg()
+	// A third car on its own radio: the mixed assignment the old fallback
+	// mishandled is only reachable with more than one distinct STA.
+	cfg.STA = "wlan0"
+	cfg.Cars = append(cfg.Cars, Car{
+		ID: "C", STA: "carc", Prefix: netip.MustParsePrefix("fd5c:ba1e:f32:c::/64"),
+	})
+
+	inStas := map[string]bool{}
+	for _, s := range cfg.stas() {
+		inStas[s] = true
+	}
+	inForward := map[string]bool{}
+	for _, line := range strings.Split(nftRuleset(cfg, nil), "\n") {
+		if !strings.Contains(line, `counter name "fwd_`) {
+			continue
+		}
+		// iifname "carb" ip6 saddr ... -> carb
+		f := strings.SplitN(line, `"`, 3)
+		if len(f) < 2 {
+			t.Fatalf("cannot read the interface out of %q", line)
+		}
+		inForward[f[1]] = true
+	}
+	if len(inForward) == 0 {
+		t.Fatal("no fwd_ counter rules in the ruleset at all")
+	}
+	for sta := range inForward {
+		if !inStas[sta] {
+			t.Errorf("forward counts %q but stas() never names it, so the input chain and every reject skip it -- that interface is unfiltered", sta)
+		}
+	}
+	for sta := range inStas {
+		if !inForward[sta] {
+			t.Errorf("stas() names %q but the forward chain never counts it", sta)
+		}
+	}
+}
+
+// The invariant above is only safe because an empty STA cannot reach the
+// ruleset: nftRuleset now reads c.STA with no fallback, so a car without one
+// would emit iifname "" -- a rule matching nothing, silently.
+func TestCheckRadiosRejectsAnEmptySTA(t *testing.T) {
+	err := checkRadios([]Car{
+		{ID: "A", Phy: "car-a", STA: "cara"},
+		{ID: "B", Phy: "car-b"}, // no STA
+	})
+	if err == nil {
+		t.Fatal("a car with no STA was accepted; the firewall cannot isolate it")
+	}
+	if !strings.Contains(err.Error(), "B") {
+		t.Errorf("the error does not say which car: %v", err)
+	}
+}

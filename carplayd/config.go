@@ -266,6 +266,16 @@ func checkRadios(cars []Car) error {
 	staOf := map[string]string{} // phy -> sta
 	phyOf := map[string]string{} // sta -> phy
 	for _, c := range cars {
+		// An empty STA is not a defaultable value, it is a hole in the
+		// firewall. nftRuleset names c.STA in the forward chain and stas()
+		// names it in the input chain and every reject; stas() skips empty
+		// ones, so a car without an STA would be counted and rejected on one
+		// chain and unfiltered on the other. loadConfig fills this in for
+		// every car, but a Config built directly -- as the tests do -- has no
+		// such guarantee, and the failure is silent in a passing test suite.
+		if c.STA == "" {
+			return fmt.Errorf("car %s: no sta (phy %q): every car needs its own netdev, or the firewall cannot isolate it", c.ID, c.Phy)
+		}
 		if prev, ok := staOf[c.Phy]; ok && prev != c.STA {
 			return fmt.Errorf("car %s: phy %s already serves sta %s, cannot also use %s", c.ID, c.Phy, prev, c.STA)
 		}

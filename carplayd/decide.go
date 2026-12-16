@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"net/netip"
 	"strings"
 	"time"
@@ -112,11 +113,42 @@ func sustain(since time.Time, now time.Time, cond bool, for_ time.Duration) (tim
 // ok = false when there is nothing to compare: no previous reading, no elapsed
 // time, or a counter that went backwards (the station re-associated and its
 // counters restarted, which is not a failing link).
+// It ROUNDS. It used to truncate, which biased the rule late at exactly the
+// thresholds learn.go produces: over a ~5 s window the quantum is ~5 failures,
+// so 14 failures is 2.8/s and reported 2, and against a learned floor of 3 --
+// learn.go's minFailMargin, i.e. a low single digit on a quiet link -- a
+// sustained 2.8/s did not fire late, it never fired at all. Worse, each
+// truncated-away sample also reset the sustain timer (sustain returns a zero
+// time when the condition is false), the same amplification the poll-to-poll
+// version documents below.
+//
+// Rounding alone is not enough for the DECISION, because the divisor is the
+// real sample span and not a constant, so the quantum drifts with poll jitter.
+// failRateAtLeast does that comparison exactly, without dividing. This value is
+// what gets logged and what feeds prof.Observe, where a rounded rate is right:
+// truncation was biasing the learned floor low as well as the comparison
+// against it, and the two errors partly cancelled.
 func failRate(prev, cur int, elapsed time.Duration) (int, bool) {
 	if prev < 0 || cur < prev || elapsed <= 0 {
 		return 0, false
 	}
-	return int(float64(cur-prev) / elapsed.Seconds()), true
+	return int(math.Round(float64(cur-prev) / elapsed.Seconds())), true
+}
+
+// failRateAtLeast reports whether the rise in tx_failed across the window was
+// at least threshold per second, by cross-multiplying instead of dividing:
+//
+//	(cur-prev)/elapsed >= threshold   <=>   (cur-prev)*time.Second >= threshold*elapsed
+//
+// No float, no rounding decision to defend, and the threshold means the same
+// thing whatever the window length or poll jitter happens to be. int64
+// throughout: elapsed is nanoseconds, so failures * 1e9 overflows int32 and
+// would overflow a 32-bit int at ~2.1 failures.
+func failRateAtLeast(prev, cur int, elapsed time.Duration, threshold int) (bool, bool) {
+	if prev < 0 || cur < prev || elapsed <= 0 || threshold <= 0 {
+		return false, false
+	}
+	return int64(cur-prev)*int64(time.Second) >= int64(threshold)*int64(elapsed), true
 }
 
 // failSample is one tx_failed reading.
@@ -139,6 +171,16 @@ func failRateOf(s []failSample) (int, bool) {
 	}
 	first, last := s[0], s[len(s)-1]
 	return failRate(first.n, last.n, last.t.Sub(first.t))
+}
+
+// failRateAtLeastOf is the leave decision's version of failRateOf: the same
+// window, compared exactly rather than through a rounded per-second integer.
+func failRateAtLeastOf(s []failSample, threshold int) (bool, bool) {
+	if len(s) < 2 {
+		return false, false
+	}
+	first, last := s[0], s[len(s)-1]
+	return failRateAtLeast(first.n, last.n, last.t.Sub(first.t), threshold)
 }
 
 // trimFail drops readings older than failWindow.

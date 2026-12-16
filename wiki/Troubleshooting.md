@@ -66,6 +66,43 @@ This is fixed — a learned threshold may now be *more patient* than configured,
 
 The tools now detect this: a run of silence on a channel that always has neighbours is treated as a stall, logged once, and the interface is rebuilt. If you are using something else, add that check — "no frames" and "quiet channel" are not the same thing.
 
+## carplayd will not start: "iw phy car-b interface add carb: No such file or directory"
+
+**Cause:** the dongle re-enumerated and came back as `phyN`, so the name
+carplayd is configured to use no longer exists. Both radios are healthy and
+plugged in; only the *name* is gone. The daemon then crash-loops, restarting
+every ~2 s, having already logged `upstream ok` and `firewall` — so the events
+log looks like a working box right up to the failure.
+
+```sh
+ls -l /sys/class/ieee80211/       # expect car-a and car-b, not phy5
+lsusb | grep -i atheros           # the dongles are almost certainly still there
+```
+
+**Recover:**
+
+```sh
+sudo systemctl stop carplayd
+# drop the default vif the driver made at probe time, or the rename is refused
+for i in $(ls /sys/class/ieee80211/phy5/device/net/); do sudo iw dev "$i" del; done
+sudo iw phy phy5 set name car-b
+sudo systemctl start carplayd
+```
+
+**Prevent:** `/etc/udev/rules.d/70-carplayd-radios.rules` names each radio by
+MAC, and the deploy writes it from `CAR_A_MAC`/`CAR_B_MAC` in
+`secrets/carplay.env`. Check it is actually there —
+
+```sh
+sudo udevadm test --action=add /sys/class/ieee80211/car-b 2>&1 | grep "set name"
+```
+
+Measured 2026-12-15: *Hardware* had advised naming radios by MAC with a udev
+rule since 2026-11-14 and **no such rule existed**. The names had been set by
+hand once and survived only because nothing had been unplugged since. At 16:47
+the car-b dongle re-enumerated as `phy5` and the box was down until it was
+renamed.
+
 ## The client never associates, and the log blames the driver
 
 **Cause:** a masked `wpa_supplicant.service`. It is easy to mask in a

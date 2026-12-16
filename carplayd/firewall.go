@@ -77,13 +77,18 @@ func nftRuleset(cfg Config, block []netip.Prefix) string {
 		// Counting first, and with no verdict of its own so evaluation falls
 		// through: what the phone *tried* to do is the measurement, whether or
 		// not a later rule rejects it.
+		// c.STA directly, with no fallback to cfg.STA. The fallback that used
+		// to be here disagreed with stas(), which drives the input chain and
+		// every reject: stas() falls back only when NO car has an STA, so for a
+		// config where some cars set it and others do not, forward would count
+		// and reject traffic on cfg.STA while the input chain never named it --
+		// an STA carrying a real car link, completely unfiltered, which is the
+		// case lines 31-33 exist to prevent. checkRadios now rejects an empty
+		// STA outright, so the two paths cannot diverge rather than merely
+		// happening to agree because loadConfig fills it in.
 		for _, c := range cfg.Cars {
-			sta := c.STA
-			if sta == "" {
-				sta = cfg.STA
-			}
-			fmt.Fprintf(&b, "\t\tiifname %q ip6 saddr %s counter name \"fwd_%s\"\n", sta, c.Prefix, counterID(c.ID))
-			fmt.Fprintf(&b, "\t\tiifname %q ip6 saddr %s tcp dport 80 counter name \"probe_%s\"\n", sta, c.Prefix, counterID(c.ID))
+			fmt.Fprintf(&b, "\t\tiifname %q ip6 saddr %s counter name \"fwd_%s\"\n", c.STA, c.Prefix, counterID(c.ID))
+			fmt.Fprintf(&b, "\t\tiifname %q ip6 saddr %s tcp dport 80 counter name \"probe_%s\"\n", c.STA, c.Prefix, counterID(c.ID))
 		}
 		// The NAT64 exceptions, before every reject below: these destinations
 		// sit inside the NAT64 /96, which is inside fc00::/7, which the

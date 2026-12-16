@@ -210,7 +210,27 @@ for i in ${NM_EXTRA_UNMANAGED:-}; do
 done
 printf "[keyfile]\nunmanaged-devices=%s\n" "$NM_UNMANAGED" > "$TMP/90-carplayd.conf"
 
-scp -q "$TMP/carplayd" "$TMP/carplayd.conf" "$TMP/90-carplayd.conf" "$HERE/carplayd/dist/carplayd.service" "$SBC:/tmp/"
+# Name the radios by MAC. Hardware.md has said "name them by MAC address with a
+# udev rule, not by probe order" since 2026-11-14, and no such rule was ever
+# written -- the names were set by hand once and survived only because the
+# dongles stayed plugged in. On 2026-12-15 at 16:47 the car-b dongle
+# re-enumerated and came back as phy5, and carplayd then crash-looped on
+#   setup carb: iw phy car-b interface add carb: No such file or directory (-2)
+# with both dongles sitting there healthy. Generated here from secrets, never
+# committed: MACs do not go in this repo.
+: > "$TMP/70-carplayd-radios.rules"
+printf '# carplayd: name the CarPlay client radios by MAC, not probe order.\n# A re-plug otherwise returns as phyN and carplayd cannot create its STA.\n' >> "$TMP/70-carplayd-radios.rules"
+for pair in "${CAR_A_MAC:-}:${CAR_A_PHY:-}" "${CAR_B_MAC:-}:${CAR_B_PHY:-}"; do
+	mac=${pair%:*}
+	phy=${pair##*:}
+	[ -n "$mac" ] && [ -n "$phy" ] || continue
+	printf 'SUBSYSTEM=="ieee80211", ACTION=="add", ATTR{macaddress}=="%s", PROGRAM="/usr/sbin/iw phy %%k set name %s"\n' "$mac" "$phy" >> "$TMP/70-carplayd-radios.rules"
+done
+if [ "$(wc -l < "$TMP/70-carplayd-radios.rules")" -lt 3 ]; then
+	echo "warning: no CAR_A_MAC/CAR_B_MAC in secrets/carplay.env -- radio names will not survive a re-plug" >&2
+fi
+
+scp -q "$TMP/carplayd" "$TMP/carplayd.conf" "$TMP/90-carplayd.conf" "$TMP/70-carplayd-radios.rules" "$HERE/carplayd/dist/carplayd.service" "$SBC:/tmp/"
 ssh "$SBC" 'set -e
 # carplayd isolates the car link and NATs with its own nftables table.
 [ -x /usr/sbin/nft ] || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q nftables >/dev/null
@@ -218,6 +238,9 @@ sudo install -m 755 /tmp/carplayd /usr/local/sbin/carplayd
 sudo install -m 600 /tmp/carplayd.conf /etc/carplayd.conf
 sudo install -m 644 /tmp/carplayd.service /etc/systemd/system/carplayd.service
 sudo install -m 644 /tmp/90-carplayd.conf /etc/NetworkManager/conf.d/90-carplayd.conf
+# Radio names by MAC, so a re-plug does not return as phyN and strand carplayd.
+sudo install -m 644 /tmp/70-carplayd-radios.rules /etc/udev/rules.d/70-carplayd-radios.rules
+sudo udevadm control --reload-rules
 # Lab survey writes ~1 line per car per 10 s: rotate daily, keep 30 days.
 # On the SD card, not /var/log: Armbian keeps /var/log in RAM (zram), which
 # a power cut loses.
@@ -231,7 +254,7 @@ sudo install -m 644 /tmp/90-carplayd.conf /etc/NetworkManager/conf.d/90-carplayd
 # claimed, at a volume the BSS-churn fix (daemon.go, huntChatter) cut ~200x.
 sudo mkdir -p /var/lib/carplayd; [ -f /var/log/carplayd.events ] && sudo sh -c "cat /var/log/carplayd.events >> /var/lib/carplayd/events.log && rm /var/log/carplayd.events" || true
 printf "/var/lib/carplayd/events.log {\n\tdaily\n\trotate 30\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcopytruncate\n}\n" | sudo tee /etc/logrotate.d/carplayd >/dev/null
-rm -f /tmp/carplayd /tmp/carplayd.conf /tmp/90-carplayd.conf /tmp/carplayd.service
+rm -f /tmp/carplayd /tmp/carplayd.conf /tmp/90-carplayd.conf /tmp/70-carplayd-radios.rules /tmp/carplayd.service
 /usr/local/sbin/carplayd -c /etc/carplayd.conf -check >/dev/null 2>&1 || sudo /usr/local/sbin/carplayd -c /etc/carplayd.conf -check | tail -3
 [ -x ~/carplay-poc/carplay-box.sh ] && (cd ~/carplay-poc && sudo ./carplay-box.sh uninstall) || true
 sudo nmcli general reload; sudo nmcli dev set wlan0 managed no 2>/dev/null || true
