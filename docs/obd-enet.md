@@ -1,5 +1,15 @@
 # OBD-II ENET exploration (P5)
 
+> **Partly answered without running it — but keep the multimeter.** The pin-6 continuity check below
+> still stands: same cost as ever, silent failure mode, and cheap cables are reported missing it.
+> What is answered is the *documentation* of the pinout, and **step 6: there is no head-unit IP
+> behind the gateway**, so the planned scan for one will find nothing. HSFZ tunnels through the gateway's single address, addressing ECUs by a one-byte target in
+> the header. That confirms this doc's own expectation — the ZGW is not an IP router and no internet
+> route leads through it. See [head-unit-coding.md](head-unit-coding.md#3-off-air-instrumentation-for-drive-tests)
+> for the sourced pinout, the pin-8 activation bridge, the port numbers and the voltage requirement.
+> What remains worth doing is §3's framing: ENET as an **off-air instrument** for drive tests, since
+> every measurement the box makes today competes with the traffic it is measuring.
+
 Goal: map what's reachable on the F32's diagnostic Ethernet, and whether any IP path leads from the OBD port to the head unit's Wi-Fi side. Expectation: the ZGW (central gateway) forwards diagnostics (HSFZ) to ECUs. It's not a general router, so a usable internet route through it is unlikely without changing the head unit. Treat this as recon.
 
 ## Hardware
