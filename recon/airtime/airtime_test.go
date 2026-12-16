@@ -269,21 +269,21 @@ func TestLastFrameIsRecent(t *testing.T) {
 // head unit -- as "other". The report then claimed CarPlay used 11.9% of the
 // airtime when the real figure was about five times that.
 func TestRoleIsDecidedByBehaviourNotFrameOrder(t *testing.T) {
-	cars := map[string]bool{"8c:57:9b:8c:e8:64": true}
-	box := map[string]bool{"24:ec:99:9b:32:34": true}
+	cars := map[string]bool{"02:00:00:00:20:02": true}
+	box := map[string]bool{"02:00:00:00:30:02": true}
 
 	phone := &stat{Bytes: 650487, ToHU: 650475}
-	if got := role("d2:af:8e:31:1e:7d", phone, cars, box); got != "phone" {
+	if got := role("02:00:00:00:10:01", phone, cars, box); got != "phone" {
 		t.Errorf("a station sending ~100%% of its bytes to a head unit is a phone, got %q", got)
 	}
-	if got := role("8c:57:9b:8c:e8:64", &stat{}, cars, box); got != "hu" {
+	if got := role("02:00:00:00:20:02", &stat{}, cars, box); got != "hu" {
 		t.Errorf("head unit misread as %q", got)
 	}
-	if got := role("24:ec:99:9b:32:34", &stat{}, cars, box); got != "box" {
+	if got := role("02:00:00:00:30:02", &stat{}, cars, box); got != "box" {
 		t.Errorf("our own radio misread as %q", got)
 	}
 	// A neighbour's AP sends nothing to our head units.
-	if got := role("88:dc:97:07:b8:db", &stat{Bytes: 2766, ToHU: 0}, cars, box); got != "other" {
+	if got := role("02:00:00:00:40:01", &stat{Bytes: 2766, ToHU: 0}, cars, box); got != "other" {
 		t.Errorf("a neighbour misread as %q", got)
 	}
 	// A station with a minority of traffic to a head unit is not a phone.
@@ -322,9 +322,9 @@ func TestReportRederivesRoleFromStoredBytes(t *testing.T) {
 	line := `{"t":"2026-11-17T05:30:00Z","frames":100,"bytes":650000,"air_us":442000,` +
 		`"busy_pct":44.2,"bad_fcs":0,"unaccounted":0,"best_mbps":65,"headroom_mbps":36,` +
 		`"stations":{` +
-		`"d2:af:8e:31:1e:7d":{"frames":80,"retries":3,"bytes":650000,"air_us":442000,` +
+		`"02:00:00:00:10:01":{"frames":80,"retries":3,"bytes":650000,"air_us":442000,` +
 		`"unaccounted":0,"sig":-36,"max_mbps":65,"min_mbps":52,"role":"other","to_hu_bytes":649900,"to_hu_air_us":441000},` +
-		`"8c:57:9b:8c:e8:64":{"frames":20,"retries":0,"bytes":14000,"air_us":106000,` +
+		`"02:00:00:00:20:02":{"frames":20,"retries":0,"bytes":14000,"air_us":106000,` +
 		`"unaccounted":0,"sig":-44,"max_mbps":65,"min_mbps":1,"role":"hu","to_hu_bytes":0,"to_hu_air_us":0}}}` + "\n"
 	if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
 		t.Fatal(err)
@@ -355,11 +355,11 @@ func TestAggregateRoleComesFromTotalsNotTheLastSecond(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/run.jsonl"
 	busy := `{"t":"2026-11-17T05:30:00Z","frames":80,"bytes":650000,"air_us":442000,"busy_pct":44.2,` +
-		`"best_mbps":65,"stations":{"d2:af:8e:31:1e:7d":{"frames":80,"bytes":650000,"air_us":442000,` +
+		`"best_mbps":65,"stations":{"02:00:00:00:10:01":{"frames":80,"bytes":650000,"air_us":442000,` +
 		`"sig":-36,"role":"other","to_hu_bytes":649900}}}`
 	// A quiet second: a few bytes, none of them to a head unit.
 	quiet := `{"t":"2026-11-17T05:30:01Z","frames":2,"bytes":200,"air_us":600,"busy_pct":0.1,` +
-		`"best_mbps":65,"stations":{"d2:af:8e:31:1e:7d":{"frames":2,"bytes":200,"air_us":600,` +
+		`"best_mbps":65,"stations":{"02:00:00:00:10:01":{"frames":2,"bytes":200,"air_us":600,` +
 		`"sig":-36,"role":"other","to_hu_bytes":0}}}`
 	if err := os.WriteFile(path, []byte(busy+"\n"+quiet+"\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -371,7 +371,7 @@ func TestAggregateRoleComesFromTotalsNotTheLastSecond(t *testing.T) {
 	out := b.String()
 	// 649900 of 650200 bytes went to a head unit: overwhelmingly a phone.
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "d2:af:8e:31:1e:7d") {
+		if strings.HasPrefix(line, "02:00:00:00:10:01") {
 			if !strings.Contains(line, "phone") {
 				t.Fatalf("summary mislabels the phone from the last second:\n%s", line)
 			}

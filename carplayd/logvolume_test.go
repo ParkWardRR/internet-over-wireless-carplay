@@ -108,8 +108,8 @@ func TestNeighbourBSSChurnIsRateLimited(t *testing.T) {
 
 	// One scan tick in a busy garage, replayed as the box saw it.
 	tick := []string{
-		"CTRL-EVENT-BSS-ADDED 66520 78:76:89:fd:f1:d2",
-		"CTRL-EVENT-BSS-REMOVED 66518 8c:57:9b:8c:e8:64",
+		"CTRL-EVENT-BSS-ADDED 66520 02:00:00:00:40:02",
+		"CTRL-EVENT-BSS-REMOVED 66518 02:00:00:00:20:02",
 		"WPS-AP-AVAILABLE",
 	}
 	for i := 0; i < 200; i++ {
@@ -137,8 +137,8 @@ func TestChurnIsSilentWithDebugOffButRealEventsAreNot(t *testing.T) {
 	read := evLines(t, d)
 
 	for i := 0; i < 50; i++ {
-		d.logWPA("CTRL-EVENT-BSS-ADDED 66520 78:76:89:fd:f1:d2")
-		d.logWPA("CTRL-EVENT-BSS-REMOVED 66518 8c:57:9b:8c:e8:64")
+		d.logWPA("CTRL-EVENT-BSS-ADDED 66520 02:00:00:00:40:02")
+		d.logWPA("CTRL-EVENT-BSS-REMOVED 66518 02:00:00:00:20:02")
 		d.logWPA("WPS-AP-AVAILABLE")
 	}
 	if got := read(); len(got) != 0 {
