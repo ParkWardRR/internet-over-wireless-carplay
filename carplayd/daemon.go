@@ -70,9 +70,13 @@ type daemon struct {
 	scanSame    int
 	wpaLast     map[string]time.Time
 	wpaSame     map[string]int
-	servingMu   sync.Mutex // guards `serving` against the box-wide upstream poller
-	owner       bool       // this link maintains the shared firewall, NAT and learned state
-	fw          Config     // the whole configuration, for rules that must cover every car
+	// Consecutive 4-way handshake failures per car since it last connected, so
+	// a rotated CarPlay password is named rather than retried in silence. See
+	// authfail.go.
+	authFails map[string]*authState
+	servingMu sync.Mutex // guards `serving` against the box-wide upstream poller
+	owner     bool       // this link maintains the shared firewall, NAT and learned state
+	fw        Config     // the whole configuration, for rules that must cover every car
 }
 
 // ev prints "EV <boottime> carplayd_<name> ..." (the harness's format) and
@@ -194,6 +198,37 @@ func (d *daemon) logWPA(e string) {
 				d.wpaSame[p] = n
 			}
 			return
+		}
+	}
+	// A failed 4-way is counted before it is logged, so the very line that
+	// crosses the threshold is already accompanied by the diagnosis.
+	if ssid, ok := wrongKeySSID(e); ok {
+		d.noteAuthFail(ssid)
+	}
+	// Once the key has been blamed, the retry loop's own lines are pure volume
+	// -- ~8 every 7 s, which is what cut journal retention to 37 minutes while
+	// the F32 was failing. Roll them up on the same timer as hunt chatter. The
+	// first pskSuspectAfter failures are always written in full, so the start
+	// of the fault is never rate-limited away.
+	if d.authSuspect() {
+		for _, p := range authChatter {
+			if strings.HasPrefix(e, p) {
+				if d.wpaLast == nil {
+					d.wpaLast, d.wpaSame = map[string]time.Time{}, map[string]int{}
+				}
+				n := d.wpaSame[p] + 1
+				if now := time.Now(); now.Sub(d.wpaLast[p]) >= scanRepeat {
+					if n > 1 {
+						d.linkEv("wpa", e, fmt.Sprintf("x%d_since_last", n))
+					} else {
+						d.linkEv("wpa", e)
+					}
+					d.wpaLast[p], d.wpaSame[p] = now, 0
+				} else {
+					d.wpaSame[p] = n
+				}
+				return
+			}
 		}
 	}
 	d.linkEv("wpa", e)
@@ -635,6 +670,7 @@ func (d *daemon) onConnected() {
 	d.ev("connected", car.ID, kv["bssid"], "freq="+kv["freq"], "key_mgmt="+kv["key_mgmt"],
 		"pairwise="+kv["pairwise_cipher"], "group="+kv["group_cipher"], "wifi_generation="+kv["wifi_generation"])
 	d.m.inc("joins")
+	d.clearAuthFail(car.ID) // a completed 4-way is proof the key is current
 	d.scans.recovered()
 	if t, ok := d.firstSeen[car.ID]; ok {
 		d.m.setCar(car.ID, func(c *carMetric) { c.detect = time.Since(t).Seconds() })
