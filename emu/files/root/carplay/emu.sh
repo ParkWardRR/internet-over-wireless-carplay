@@ -34,6 +34,12 @@ die() { echo "error: $*" >&2; exit 1; }
 
 ssid() { case $1 in A) echo "BMW00001 CarPlay" ;; B) echo "BMW00002 CarPlay" ;; esac; }
 psk()  { case $1 in A) echo "Emu1Test2A" ;; B) echo "Emu3Test4B" ;; esac; }
+# boxpsk is the key the BOX is configured with. Normally the car's own, but
+# BOX_PSK_A/BOX_PSK_B override it so a scenario can hand the box a passphrase
+# the car does not accept. Deliberately separate from psk(), which hostapd keeps
+# using, so the mismatch is ONE-SIDED -- which is the only way it ever occurs in
+# the car, where the head unit's key changes and ours does not.
+boxpsk() { case $1 in A) echo "${BOX_PSK_A:-$(psk A)}" ;; B) echo "${BOX_PSK_B:-$(psk B)}" ;; esac; }
 chan() { case $1 in A) echo "${CAR_A_CHAN:-11}" ;; B) echo "${CAR_B_CHAN:-11}" ;; esac; }
 lc()   { echo "$1" | tr AB ab; }
 freq() { echo $(( 2407 + 5 * $(chan "$1") )); }
@@ -146,7 +152,7 @@ EOF
 		echo "uplink = wan0"; echo "firewall = ${CARPLAYD_FIREWALL:-nft}"
 		echo "events = $STATE/carplayd.events"; echo "hunt = ${CARPLAYD_HUNT:-1s}"
 		for id in "$@"; do
-			echo "[car $id]"; echo "ssid = $(ssid "$id")"; echo "psk = $(psk "$id")"; echo "channel = $(chan "$id")"
+			echo "[car $id]"; echo "ssid = $(ssid "$id")"; echo "psk = $(boxpsk "$id")"; echo "channel = $(chan "$id")"
 			[ "$id" = A ] && echo "priority = 1"
 			[ -n "${CARPLAYD_DROP:-}" ] && echo "drop = $CARPLAYD_DROP"
 		done

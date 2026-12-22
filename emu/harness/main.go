@@ -169,6 +169,126 @@ var scenarios = []scenario{
 	{"ra-audit", "capture on the box: RFC 4861 RA timing, unicast RS answers, complete withdrawals", "carplayd", raAudit},
 	{"trend-leave", "car drives off slowly (1 dB/s): drop = 6 leaves with a goodbye long before -84, then rejoins when it comes back", "carplayd", trendLeave},
 	{"recon", "carrecon on a monitor radio in car A's cabin: handshake, phone stream start/stop, box traffic, deauth on car off", "carplayd", reconScenario},
+	{"wrong-key", "the box holds a key car A does not accept: record the signature and check psk_suspect fires", "carplayd", wrongKey},
+}
+
+// hasArg reports whether any of an event's arguments contains substr.
+func hasArg(e event, substr string) bool {
+	for _, a := range e.Args {
+		if strings.Contains(a, substr) {
+			return true
+		}
+	}
+	return false
+}
+
+// countArg counts events named `name` carrying `substr` in any argument, for
+// the supplicant lines whose detail lives in the args rather than the name.
+func countArg(s *session, name, substr string) int {
+	n := 0
+	for _, e := range s.events {
+		if e.Name == name && hasArg(e, substr) {
+			n++
+		}
+	}
+	return n
+}
+
+// firstArg returns the first value of `key=` on the first event named `name`.
+func firstArg(s *session, name, key string) string {
+	for _, e := range s.events {
+		if e.Name != name {
+			continue
+		}
+		for _, a := range e.Args {
+			if strings.HasPrefix(a, key+"=") {
+				return strings.TrimPrefix(a, key+"=")
+			}
+		}
+	}
+	return ""
+}
+
+// wrongKey hands the box a passphrase car A does not accept and records exactly
+// what that looks like from the box.
+//
+// It exists to answer a question the garage could not. The F32 has failed 1,665
+// handshakes against a key that provably matches the owner's current password
+// (hash-compared 2026-12-21), while the AP still runs the 4-way and deauths us
+// with reason 15. Three attempts to capture the EAPOL exchange were defeated by
+// the AP going quiet, and this hardware cannot sniff it passively -- car-a's phy
+// lists no interface combination including monitor, and the onboard brcmfmac has
+// no monitor mode at all.
+//
+// So instead of measuring the real failure, manufacture the one hypothesis we
+// can manufacture: a genuine, one-sided key mismatch, on an AP configured like
+// the F32 (WPA/WPA2 mixed, TKIP group, ch 11). If the real F32's signature
+// matches this, "the head unit holds a different key than the phone displays"
+// stays alive. If it differs -- particularly in who sends the deauth, or in the
+// association-to-disconnect interval, which is a deterministic 6.22 s in the car
+// -- then a key mismatch is ruled out and the fault is the AP's state.
+//
+// Either way this is also the end-to-end test of the v0.6.0 detection, which has
+// so far only ever fired on a car whose key was right.
+func wrongKey(s *session) (map[string]float64, error) {
+	m := map[string]float64{}
+	// Only the box's copy is wrong; hostapd keeps car A's real key.
+	if err := s.must("BOX_PSK_A=NotTheKey1 " + s.boxCmd("A") + " && " + E + " car A on"); err != nil {
+		return m, err
+	}
+	// No wait-for condition here: the point is that none of them ever come.
+	// Long enough for pskSuspectAfter (5) failures at the emulator's retry rate.
+	if err := s.must("sleep 60"); err != nil {
+		return m, err
+	}
+	s.pull()
+	m["connected"] = float64(countArg(s, "carplayd_connected", "A"))
+	m["wrong_key"] = float64(countArg(s, "carplayd_wpa", "reason=WRONG_KEY"))
+	m["four_way_failed"] = float64(countArg(s, "carplayd_wpa", "4-Way"))
+	m["psk_suspect"] = float64(count(s, "carplayd_psk_suspect"))
+	m["disconnected_idle"] = float64(count(s, "carplayd_disconnected_idle"))
+
+	// The discriminator: who sent the deauth. The real F32's carries
+	// locally_generated=0, i.e. the head unit sent it.
+	switch lg := firstArg(s, "carplayd_disconnected_idle", "locally_generated"); lg {
+	case "0":
+		m["locally_generated"] = 0
+	case "1":
+		m["locally_generated"] = 1
+	default:
+		m["locally_generated"] = -1
+	}
+	if r := firstArg(s, "carplayd_disconnected_idle", "reason"); r != "" {
+		if v, err := strconv.ParseFloat(r, 64); err == nil {
+			m["disconnect_reason"] = v
+		}
+	}
+	// Association-to-disconnect, to compare against the car's deterministic
+	// 6.22 s. "Associated with" is a supplicant line, so it lives in the args
+	// of carplayd_wpa rather than in an event name and after() cannot find it.
+	for i, e := range s.events {
+		if e.Name != "carplayd_wpa" || !hasArg(e, "Associated") {
+			continue
+		}
+		for _, f := range s.events[i+1:] {
+			if f.Name == "carplayd_disconnected_idle" {
+				m["assoc→disconnect"] = f.T - e.T
+				break
+			}
+		}
+		break
+	}
+
+	if m["connected"] > 0 {
+		return m, fmt.Errorf("the box connected with a key the car does not accept (%v connects): the mismatch did not take", m["connected"])
+	}
+	if m["wrong_key"] < 1 {
+		return m, fmt.Errorf("no WRONG_KEY events: expected a failed 4-way, got none -- scenario did not reproduce the condition")
+	}
+	if m["psk_suspect"] < 1 {
+		return m, fmt.Errorf("%v WRONG_KEY events but psk_suspect never fired: the v0.6.0 detection is not working end to end", m["wrong_key"])
+	}
+	return m, nil
 }
 
 func up(s *session, cars ...string) error {
