@@ -36,6 +36,26 @@ if [ -n "$macs" ]; then
 	bad=1
 fi
 
+# SSID digits, by pattern rather than by value. The value-based check below
+# needs secrets/carplay.env and is therefore a no-op in exactly the clone that
+# does the committing -- which is how car B's real SSID went into
+# docs/test-log.md on 2026-12-17 and stayed public for four days. The
+# same gap had already let a PSK be written into the same file minutes earlier
+# the same session; that one was caught by eye, this one was not.
+#
+# The SSID digits are the end of the VIN, so they are not merely an identifier.
+# Allowlisted are the documentation fixtures actually in use: BMW00000-BMW00003
+# and BMW12345. Anything else is assumed real.
+ssids=$(printf "%s" "$staged" | grep -oE "BMW[0-9]{5}" | sort -u \
+	| grep -vE "^BMW(0000[0-3]|12345)$" || true)
+if [ -n "$ssids" ]; then
+	echo "check-secrets: staged changes add car SSID digits:" >&2
+	printf "  %s\n" $ssids >&2
+	echo "The SSID digits are the end of the VIN. Use a BMW00001/BMW00002 fixture;" >&2
+	echo "docs/test-log.md says to keep them in secrets/, never in the repo." >&2
+	bad=1
+fi
+
 [ -f "$ENV" ] || exit $bad
 while IFS= read -r v; do
 	[ -n "$v" ] || continue
