@@ -31,12 +31,12 @@ type carMetric struct {
 	// forwarded from the car prefix, for context. See daemon.checkValidated.
 	probeBytes int64
 	fwdBytes   int64
-	// authFails counts failed 4-way handshakes and pskSuspect goes high once
+	// authFails counts failed 4-way handshakes and authFailing goes high once
 	// the run is long enough to mean a rotated password rather than noise.
 	// Exported because the whole point is that the box can be asked "is a car
 	// failing to authenticate?" without reading six days of log (authfail.go).
-	authFails  int
-	pskSuspect bool
+	authFails   int
+	authFailing bool
 }
 
 func newMetrics() *metrics {
@@ -114,13 +114,13 @@ func (m *metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	for _, id := range ids {
 		fmt.Fprintf(w, "carplayd_auth_failures_total{car=%q} %d\n", id, m.cars[id].authFails)
 	}
-	fmt.Fprintf(w, "# HELP carplayd_psk_suspect 1 while a car in range keeps failing the handshake: re-pairing CarPlay rotates the password.\n# TYPE carplayd_psk_suspect gauge\n")
+	fmt.Fprintf(w, "# HELP carplayd_auth_failing 1 while a car in range keeps failing the handshake: re-pairing CarPlay rotates the password.\n# TYPE carplayd_auth_failing gauge\n")
 	for _, id := range ids {
 		v := 0
-		if m.cars[id].pskSuspect {
+		if m.cars[id].authFailing {
 			v = 1
 		}
-		fmt.Fprintf(w, "carplayd_psk_suspect{car=%q} %d\n", id, v)
+		fmt.Fprintf(w, "carplayd_auth_failing{car=%q} %d\n", id, v)
 	}
 	fmt.Fprintf(w, "# TYPE carplayd_detect_seconds gauge\n")
 	for _, id := range ids {

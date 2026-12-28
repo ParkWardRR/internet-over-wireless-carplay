@@ -27,29 +27,29 @@ import (
 // cause once the count can only mean a stale key; and stop writing the same
 // eight lines every seven seconds once that has been said.
 const (
-	// pskSuspectAfter is how many consecutive failures stop being the air and
+	// authFailAfter is how many consecutive failures stop being the air and
 	// start being the key. A 4-way can fail transiently -- a collision on a
 	// busy channel, the head unit still booting, a half-torn-down association
 	// -- but not five times running with the car sitting at -46 dBm. At a ~7 s
 	// retry this names the fault inside a minute, while still letting a car
 	// that is merely switching on fail a few times in peace.
-	pskSuspectAfter = 5
-	// pskSuspectRepeat is how often to say it again while it persists. Once
+	authFailAfter = 5
+	// authFailRepeat is how often to say it again while it persists. Once
 	// would be enough for someone watching; this box is not watched, and the
 	// warning has to survive in whatever slice of log is still there days
 	// later.
-	pskSuspectRepeat = 30 * time.Minute
+	authFailRepeat = 30 * time.Minute
 )
 
 // authState is one car's run of consecutive failures since it last connected.
 type authState struct {
 	n        int       // consecutive failures, reset by a successful connect
 	first    time.Time // when this run started, so the warning can say how long
-	warnedAt time.Time // when psk_suspect was last emitted (zero = never)
+	warnedAt time.Time // when auth_failing was last emitted (zero = never)
 }
 
 // suspect reports whether this run is long enough to blame the key.
-func (a *authState) suspect() bool { return a != nil && a.n >= pskSuspectAfter }
+func (a *authState) suspect() bool { return a != nil && a.n >= authFailAfter }
 
 // authEvents are the supplicant lines a stuck 4-way repeats forever. They are
 // all individually worth logging -- the first few are the diagnosis -- so they
@@ -125,24 +125,27 @@ func (d *daemon) noteAuthFail(ssid string) string {
 	if id != "" {
 		d.m.setCar(id, func(c *carMetric) { c.authFails++ })
 	}
-	// Warn on the crossing, then at most every pskSuspectRepeat. The message
+	// Warn on the crossing, then at most every authFailRepeat. The message
 	// names the remedy, because the log is the only place this gets said.
-	if a.n >= pskSuspectAfter && (a.warnedAt.IsZero() || now.Sub(a.warnedAt) >= pskSuspectRepeat) {
+	if a.n >= authFailAfter && (a.warnedAt.IsZero() || now.Sub(a.warnedAt) >= authFailRepeat) {
 		a.warnedAt = now
 		who := id
 		if who == "" {
 			who = key
 		}
 		if id != "" {
-			d.m.setCar(id, func(c *carMetric) { c.pskSuspect = true })
+			d.m.setCar(id, func(c *carMetric) { c.authFailing = true })
 		}
-		d.ev("psk_suspect", who,
+		d.ev("auth_failing", who,
 			fmt.Sprintf("fails=%d", a.n),
 			fmt.Sprintf("for=%s", now.Sub(a.first).Round(time.Second)),
-			"the 4-way handshake keeps failing with a car in range:",
-			"the stored PSK no longer matches the head unit (re-pairing CarPlay rotates it).",
-			"Put the current password in secrets/carplay.env and redeploy")
-		d.m.inc("psk_suspect")
+			"the head unit is rejecting our 4-way handshake with the car in range.",
+			"EITHER the stored PSK is stale (re-pairing CarPlay rotates it) OR the head unit",
+			"is refusing a correct key. Tell them apart before changing anything: compare",
+			"sha256 of psk in carplayd.conf against the password the iPhone shows for this",
+			"network (Settings > Wi-Fi > Edit > Known Networks). Equal means the key is NOT",
+			"the fault and a head unit reset is the next lever, not a new password")
+		d.m.inc("auth_failing")
 	}
 	return id
 }
@@ -158,12 +161,12 @@ func (d *daemon) clearAuthFail(carID string) {
 	// recovery as well as the fault -- otherwise a fixed PSK looks like the
 	// warning simply stopped, which is also what a car driving away looks like.
 	if a.suspect() {
-		d.ev("psk_ok", carID, fmt.Sprintf("after=%d", a.n),
-			"the handshake succeeded; the key is current again")
+		d.ev("auth_ok", carID, fmt.Sprintf("after=%d", a.n),
+			"the handshake completed; the head unit is accepting us again")
 	}
 	delete(d.authFails, carID)
 	if a.suspect() {
-		d.m.setCar(carID, func(c *carMetric) { c.pskSuspect = false })
+		d.m.setCar(carID, func(c *carMetric) { c.authFailing = false })
 	}
 }
 

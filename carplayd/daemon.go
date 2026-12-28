@@ -208,7 +208,7 @@ func (d *daemon) logWPA(e string) {
 	// Once the key has been blamed, the retry loop's own lines are pure volume
 	// -- ~8 every 7 s, which is what cut journal retention to 37 minutes while
 	// the F32 was failing. Roll them up on the same timer as hunt chatter. The
-	// first pskSuspectAfter failures are always written in full, so the start
+	// first authFailingAfter failures are always written in full, so the start
 	// of the fault is never rate-limited away.
 	if d.authSuspect() {
 		for _, p := range authChatter {

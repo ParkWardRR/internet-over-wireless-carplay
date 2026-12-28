@@ -169,7 +169,7 @@ var scenarios = []scenario{
 	{"ra-audit", "capture on the box: RFC 4861 RA timing, unicast RS answers, complete withdrawals", "carplayd", raAudit},
 	{"trend-leave", "car drives off slowly (1 dB/s): drop = 6 leaves with a goodbye long before -84, then rejoins when it comes back", "carplayd", trendLeave},
 	{"recon", "carrecon on a monitor radio in car A's cabin: handshake, phone stream start/stop, box traffic, deauth on car off", "carplayd", reconScenario},
-	{"wrong-key", "the box holds a key car A does not accept: record the signature and check psk_suspect fires", "carplayd", wrongKey},
+	{"wrong-key", "the box holds a key car A does not accept: record the signature and check auth_failing fires", "carplayd", wrongKey},
 }
 
 // hasArg reports whether any of an event's arguments contains substr.
@@ -237,7 +237,7 @@ func wrongKey(s *session) (map[string]float64, error) {
 		return m, err
 	}
 	// No wait-for condition here: the point is that none of them ever come.
-	// Long enough for pskSuspectAfter (5) failures at the emulator's retry rate.
+	// Long enough for authFailAfter (5) failures at the emulator's retry rate.
 	if err := s.must("sleep 60"); err != nil {
 		return m, err
 	}
@@ -245,7 +245,7 @@ func wrongKey(s *session) (map[string]float64, error) {
 	m["connected"] = float64(countArg(s, "carplayd_connected", "A"))
 	m["wrong_key"] = float64(countArg(s, "carplayd_wpa", "reason=WRONG_KEY"))
 	m["four_way_failed"] = float64(countArg(s, "carplayd_wpa", "4-Way"))
-	m["psk_suspect"] = float64(count(s, "carplayd_psk_suspect"))
+	m["auth_failing"] = float64(count(s, "carplayd_auth_failing"))
 	m["disconnected_idle"] = float64(count(s, "carplayd_disconnected_idle"))
 
 	// The discriminator: who sent the deauth. The real F32's carries
@@ -285,8 +285,8 @@ func wrongKey(s *session) (map[string]float64, error) {
 	if m["wrong_key"] < 1 {
 		return m, fmt.Errorf("no WRONG_KEY events: expected a failed 4-way, got none -- scenario did not reproduce the condition")
 	}
-	if m["psk_suspect"] < 1 {
-		return m, fmt.Errorf("%v WRONG_KEY events but psk_suspect never fired: the v0.6.0 detection is not working end to end", m["wrong_key"])
+	if m["auth_failing"] < 1 {
+		return m, fmt.Errorf("%v WRONG_KEY events but auth_failing never fired: the v0.6.0 detection is not working end to end", m["wrong_key"])
 	}
 	return m, nil
 }

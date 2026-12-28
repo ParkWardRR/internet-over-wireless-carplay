@@ -54,22 +54,22 @@ func testDaemon(t *testing.T) *daemon {
 
 func TestPSKSuspectWarnsOnlyAfterTheThreshold(t *testing.T) {
 	d := testDaemon(t)
-	for i := 1; i < pskSuspectAfter; i++ {
+	for i := 1; i < authFailAfter; i++ {
 		d.noteAuthFail("BMW00001 CarPlay")
 		if d.authSuspect() {
-			t.Fatalf("blamed the key after %d failures, want %d", i, pskSuspectAfter)
+			t.Fatalf("blamed the key after %d failures, want %d", i, authFailAfter)
 		}
 	}
 	d.noteAuthFail("BMW00001 CarPlay")
 	if !d.authSuspect() {
-		t.Fatalf("did not blame the key after %d failures", pskSuspectAfter)
+		t.Fatalf("did not blame the key after %d failures", authFailAfter)
 	}
 	// The whole point is that this is visible without reading the log.
 	d.m.mu.Lock()
-	got, suspect := d.m.cars["A"].authFails, d.m.cars["A"].pskSuspect
+	got, suspect := d.m.cars["A"].authFails, d.m.cars["A"].authFailing
 	d.m.mu.Unlock()
-	if got != pskSuspectAfter || !suspect {
-		t.Errorf("metrics: authFails=%d suspect=%v, want %d and true", got, suspect, pskSuspectAfter)
+	if got != authFailAfter || !suspect {
+		t.Errorf("metrics: authFails=%d suspect=%v, want %d and true", got, suspect, authFailAfter)
 	}
 }
 
@@ -78,7 +78,7 @@ func TestPSKSuspectWarnsOnlyAfterTheThreshold(t *testing.T) {
 // joined would stay one failure away from a false warning forever.
 func TestConnectClearsTheRun(t *testing.T) {
 	d := testDaemon(t)
-	for i := 0; i < pskSuspectAfter+3; i++ {
+	for i := 0; i < authFailAfter+3; i++ {
 		d.noteAuthFail("BMW00001 CarPlay")
 	}
 	if !d.authSuspect() {
@@ -89,17 +89,17 @@ func TestConnectClearsTheRun(t *testing.T) {
 		t.Error("a completed 4-way did not clear the failure run")
 	}
 	d.m.mu.Lock()
-	suspect := d.m.cars["A"].pskSuspect
+	suspect := d.m.cars["A"].authFailing
 	d.m.mu.Unlock()
 	if suspect {
-		t.Error("carplayd_psk_suspect stayed high after a successful connect")
+		t.Error("carplayd_auth_failing stayed high after a successful connect")
 	}
 	// The counter is a counter: it must not be reset by recovery, or the
 	// history of how bad it got disappears.
 	d.m.mu.Lock()
 	n := d.m.cars["A"].authFails
 	d.m.mu.Unlock()
-	if n != pskSuspectAfter+3 {
+	if n != authFailAfter+3 {
 		t.Errorf("authFails reset to %d by recovery; a counter must not go down", n)
 	}
 }
@@ -108,7 +108,7 @@ func TestConnectClearsTheRun(t *testing.T) {
 // against the radio -- otherwise a typo'd SSID fails forever in silence.
 func TestUnattributableFailureCountsAgainstTheRadio(t *testing.T) {
 	d := testDaemon(t)
-	for i := 0; i < pskSuspectAfter; i++ {
+	for i := 0; i < authFailAfter; i++ {
 		d.noteAuthFail("Someone Else's AP")
 	}
 	if !d.authSuspect() {
@@ -123,7 +123,7 @@ func TestRetryLoopRollsUpOnlyOnceSuspect(t *testing.T) {
 	count := func(suspect bool) int {
 		d := testDaemon(t)
 		if suspect {
-			for i := 0; i < pskSuspectAfter; i++ {
+			for i := 0; i < authFailAfter; i++ {
 				d.noteAuthFail("BMW00001 CarPlay")
 			}
 		}
