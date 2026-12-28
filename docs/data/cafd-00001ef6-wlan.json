@@ -1,0 +1,436 @@
+{
+ "_comment": "Extract from a decoded NBT EVO coding dataset. Coordinates (datagroup/byte/mask/shift) address real coding bytes and are factual. Parameter names, tokens and value labels are a reconstructed community overlay, NOT shipped BMW data: treat them as inferred.",
+ "_attribution": "Parameter-name overlay from vandelayautollc/nbt-evo-toolkit (MIT). Coordinates derived from CAFD 00001EF6.",
+ "_scope": "All WLAN/Wi-Fi/hotspot parameters, plus every parameter in datagroup 0x3003 bytes 20-23 so the WLAN block can be read in context.",
+ "cafd": "00001EF6",
+ "cafd_version": "006.048.013",
+ "parameters": [
+  {
+   "name": "WLAN/DLNA media server cover art",
+   "datagroup": "0x3000",
+   "byte": 9,
+   "mask": "0x01",
+   "shift": 0,
+   "token": "ENT_MC_WLAN_STREAM_DMP_COVERART",
+   "default": 0,
+   "values": {
+    "0": "Off",
+    "1": "On"
+   },
+   "confidence": "med"
+  },
+  {
+   "name": "WLAN/DLNA video streaming",
+   "datagroup": "0x3000",
+   "byte": 9,
+   "mask": "0x02",
+   "shift": 1,
+   "token": "ENT_MC_WLAN_STREAM_DMP_VIDEO",
+   "default": 0,
+   "values": {
+    "0": "Not active",
+    "1": "On/active (inferred)"
+   },
+   "confidence": "med"
+  },
+  {
+   "name": "Media Centre WLAN/DLNA streaming",
+   "datagroup": "0x3000",
+   "byte": 13,
+   "mask": "0x80",
+   "shift": 7,
+   "token": "ENT_MC_WLAN_STREAM_DMP",
+   "default": 0,
+   "values": {
+    "0": "Off",
+    "1": "On"
+   },
+   "confidence": "med"
+  },
+  {
+   "name": "NFC hotspot pairing",
+   "datagroup": "0x3000",
+   "byte": 36,
+   "mask": "0x40",
+   "shift": 6,
+   "token": "NFC_HOTSPOT_PAIRING",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "med"
+  },
+  {
+   "name": "PIM reminders sync enable",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x01",
+   "shift": 0,
+   "token": "REMINDER_EIN_AUS",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "OGG Vorbis audio codec enable",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x02",
+   "shift": 1,
+   "token": "OGG_CODEC_ON_OFF",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "PIM text notes sync enable",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x04",
+   "shift": 2,
+   "token": "TEXT_NOTES_EIN_AUS",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "PIM audio notes enable",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x08",
+   "shift": 3,
+   "token": "AUDIO_NOTES_EIN_AUS",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "SMS messaging enable",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x10",
+   "shift": 4,
+   "token": "SMS_EIN_AUS",
+   "default": 0,
+   "values": {
+    "0": "Off (NICHT_AKTIV)",
+    "1": "On (AKTIV)"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "Email access enable",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x20",
+   "shift": 5,
+   "token": "EMAIL_EIN_AUS",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "Wi-Fi diagnostic mode",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x40",
+   "shift": 6,
+   "token": "WLAN_DIAGNOSE",
+   "default": 0,
+   "values": {
+    "0": "Off",
+    "1": "On"
+   },
+   "confidence": "low"
+  },
+  {
+   "name": "WLAN status display enable",
+   "datagroup": "0x3003",
+   "byte": 20,
+   "mask": "0x80",
+   "shift": 7,
+   "token": "WLAN_STATUS",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "med"
+  },
+  {
+   "name": "WLAN signal strength model",
+   "datagroup": "0x3003",
+   "byte": 21,
+   "mask": "0x01",
+   "shift": 0,
+   "token": "WLAN_SIGNAL_STRENGTH",
+   "default": 0,
+   "values": {
+    "0": "Outdoor antenna model",
+    "1": "In-car antenna model"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "WLAN Wi-Fi Direct enable",
+   "datagroup": "0x3003",
+   "byte": 21,
+   "mask": "0x02",
+   "shift": 1,
+   "token": "WLAN_WIFI_DIRECT",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "WLAN client mode enable",
+   "datagroup": "0x3003",
+   "byte": 21,
+   "mask": "0x04",
+   "shift": 2,
+   "token": "WLAN_CLIENT",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "WLAN access point mode enable",
+   "datagroup": "0x3003",
+   "byte": 21,
+   "mask": "0x08",
+   "shift": 3,
+   "token": "WLAN_AP",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "WLAN channel selection",
+   "datagroup": "0x3003",
+   "byte": 21,
+   "mask": "0xF0",
+   "shift": 4,
+   "token": "WLAN_CHANNEL",
+   "default": 1,
+   "values": {
+    "1": "Channel 1",
+    "2": "Channel 2",
+    "3": "Channel 3",
+    "4": "Channel 4",
+    "5": "Channel 5",
+    "6": "Channel 6",
+    "7": "Channel 7",
+    "8": "Channel 8",
+    "9": "Channel 9",
+    "10": "Channel 10",
+    "11": "Channel 11",
+    "12": "Channel 12",
+    "13": "Channel 13",
+    "14": "Channel 14"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "WLAN regulatory domain",
+   "datagroup": "0x3003",
+   "byte": 22,
+   "mask": "0x0F",
+   "shift": 0,
+   "token": "WLAN_DOMAIN",
+   "default": 0,
+   "values": {
+    "0": "STRICT (restricted/minimal channel set)",
+    "1": "ETSI (Europe, most channels)",
+    "2": "FCC 11-channel (USA/Canada)",
+    "3": "FCC 13-channel (Americas extended)",
+    "4": "MKK (Japan, all 14 channels)"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "iPod 2-wire (USB) audio interface enable",
+   "datagroup": "0x3003",
+   "byte": 22,
+   "mask": "0x10",
+   "shift": 4,
+   "token": "API_IPOD_2WIRE_ON_OFF",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "med"
+  },
+  {
+   "name": "USB Mass Storage Device (MSD) media enable",
+   "datagroup": "0x3003",
+   "byte": 22,
+   "mask": "0x20",
+   "shift": 5,
+   "token": "API_MSD_EIN_AUS",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "Apple authentication chip enable",
+   "datagroup": "0x3003",
+   "byte": 22,
+   "mask": "0x40",
+   "shift": 6,
+   "token": "API_APPLE_AUTH_CHIP_ON_OFF",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "USB read/write (bidirectional USB) enable",
+   "datagroup": "0x3003",
+   "byte": 22,
+   "mask": "0x80",
+   "shift": 7,
+   "token": "API_USB_READ_WRITE",
+   "default": 0,
+   "values": {
+    "0": "Off (NICHT_AKTIV \u2014 read-only)"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "iPod/iPhone logo variant for car type",
+   "datagroup": "0x3003",
+   "byte": 23,
+   "mask": "0x03",
+   "shift": 0,
+   "token": "API_CAR_TYPE_IPOD_LOGO",
+   "default": 0,
+   "values": {
+    "0": "None (NONE)"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "MP4 video playback via USB enable",
+   "datagroup": "0x3003",
+   "byte": 23,
+   "mask": "0x04",
+   "shift": 2,
+   "token": "API_MP4_ON_OFF",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "WLAN hotspot via telematics ECU enable",
+   "datagroup": "0x3003",
+   "byte": 23,
+   "mask": "0x08",
+   "shift": 3,
+   "token": "WLAN_HOTSPOT_TELEMATIC_ECU",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "CDMM USB tag manager enable",
+   "datagroup": "0x3003",
+   "byte": 23,
+   "mask": "0x10",
+   "shift": 4,
+   "token": "CDMM_USB_TAG_MGR",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "med"
+  },
+  {
+   "name": "USB cover art display enable",
+   "datagroup": "0x3003",
+   "byte": 23,
+   "mask": "0x20",
+   "shift": 5,
+   "token": "CDMM_USB_COVER_ART",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "iPod cover art display enable",
+   "datagroup": "0x3003",
+   "byte": 23,
+   "mask": "0x40",
+   "shift": 6,
+   "token": "CDMM_USB_COVER_ART_IPOD",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "high"
+  },
+  {
+   "name": "Reserved bit (byte 23, bit 7)",
+   "datagroup": "0x3003",
+   "byte": 23,
+   "mask": "0x80",
+   "shift": 7,
+   "confidence": "low"
+  },
+  {
+   "name": "WLAN hotspot tile present",
+   "datagroup": "0x300B",
+   "byte": 4,
+   "mask": "0x01",
+   "shift": 0,
+   "token": "TC_WLAN_HOTSPOT",
+   "default": 0,
+   "values": {
+    "0": "Off/inactive",
+    "1": "On/active"
+   },
+   "confidence": "med"
+  }
+ ]
+}
