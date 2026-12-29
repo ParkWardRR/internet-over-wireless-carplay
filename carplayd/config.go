@@ -77,9 +77,17 @@ type Config struct {
 	Survey           time.Duration // lab: log each visible car's signal this often ("sighting", "signal" events); 0 = off
 	Metrics          string        // Prometheus listen address, e.g. 127.0.0.1:9101 ("" = off)
 	Debug            bool          // log every wpa event, full scan results, all link counters and the leave decision each poll
-	Learn            bool          // derive each car's thresholds from how its link actually behaves
-	StatePath        string        // where learned profiles are persisted ("" = in memory only)
-	Cars             []Car
+	// WPADebug runs each link's wpa_supplicant with -d -f, which is the only
+	// way to see the EAPOL exchange itself: the 4-way goes over the nl80211
+	// control port rather than the netdev, so tcpdump on the interface sees
+	// nothing, and ctrl_iface monitors only receive MSG_INFO and above, so
+	// `wpa_cli log_level DEBUG` adds nothing either. Both were tried on the F32
+	// and both returned empty. Off by default -- it is verbose, and it writes
+	// beside the events file (the SD card) rather than to zram /var/log.
+	WPADebug  bool
+	Learn     bool   // derive each car's thresholds from how its link actually behaves
+	StatePath string // where learned profiles are persisted ("" = in memory only)
+	Cars      []Car
 }
 
 func defaultConfig() Config {
@@ -347,6 +355,11 @@ func setGlobal(cfg *Config, k, v string, dnsSet *bool) error {
 			return fmt.Errorf("debug must be on or off")
 		}
 		cfg.Debug = v == "on"
+	case "wpa_debug":
+		if v != "on" && v != "off" {
+			return fmt.Errorf("wpa_debug must be on or off")
+		}
+		cfg.WPADebug = v == "on"
 	case "uplink":
 		cfg.Uplink = v
 	case "nat66":

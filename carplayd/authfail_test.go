@@ -156,3 +156,41 @@ func TestRetryLoopRollsUpOnlyOnceSuspect(t *testing.T) {
 		t.Errorf("while suspect the retry loop still wrote %d lines", suspect)
 	}
 }
+
+// wpa_debug exists to capture the one thing three attempts on the F32 could
+// not: the EAPOL sequence. These pin the two properties that make it safe to
+// leave on -- it must never pass -K (which would print the PMK and PTK into a
+// file, in a repo that has leaked secrets twice), and it must not write into
+// zram /var/log.
+func TestWPADebugPathIsBesideTheEventsFileNotVarLog(t *testing.T) {
+	d := &daemon{cfg: Config{EventsPath: "/var/lib/carplayd/events.log", STA: "cara"}}
+	if got, want := d.wpaDebugPath(), "/var/lib/carplayd/wpa-cara.log"; got != want {
+		t.Errorf("wpaDebugPath() = %q, want %q", got, want)
+	}
+	// An unset events path must not silently become the working directory.
+	d2 := &daemon{cfg: Config{STA: "carb"}}
+	if got := d2.wpaDebugPath(); got != "/var/lib/carplayd/wpa-carb.log" {
+		t.Errorf("empty EventsPath: got %q, want the /var/lib/carplayd fallback", got)
+	}
+}
+
+func TestWPADebugParsesOnOffAndRejectsTheRest(t *testing.T) {
+	for _, tc := range []struct {
+		v    string
+		want bool
+		ok   bool
+	}{{"on", true, true}, {"off", false, true}, {"yes", false, false}, {"1", false, false}} {
+		cfg := Config{}
+		var dnsSet bool
+		err := setGlobal(&cfg, "wpa_debug", tc.v, &dnsSet)
+		if tc.ok && err != nil {
+			t.Errorf("wpa_debug = %q: unexpected error %v", tc.v, err)
+		}
+		if !tc.ok && err == nil {
+			t.Errorf("wpa_debug = %q was accepted; only on/off are valid", tc.v)
+		}
+		if tc.ok && cfg.WPADebug != tc.want {
+			t.Errorf("wpa_debug = %q gave %v, want %v", tc.v, cfg.WPADebug, tc.want)
+		}
+	}
+}

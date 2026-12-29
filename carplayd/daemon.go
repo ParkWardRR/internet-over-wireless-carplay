@@ -384,6 +384,18 @@ func (d *daemon) killWPA() {
 	}
 }
 
+// wpaDebugPath is where this link's supplicant debug goes: beside the events
+// file, which lives on the SD card. /var/log is a 47 MB zram disk here, and
+// -d output would evict the journal in minutes (open item 24 was a milder
+// version of exactly that).
+func (d *daemon) wpaDebugPath() string {
+	dir := filepath.Dir(d.cfg.EventsPath)
+	if dir == "" || dir == "." {
+		dir = "/var/lib/carplayd"
+	}
+	return filepath.Join(dir, "wpa-"+d.cfg.STA+".log")
+}
+
 // startWPA (re)starts our private wpa_supplicant and attaches to it.
 func (d *daemon) startWPA() error {
 	c := d.cfg
@@ -399,8 +411,20 @@ func (d *daemon) startWPA() error {
 	}
 	d.killWPA()
 	os.Remove(filepath.Join(c.CtrlDir, c.STA))
-	if err := run(c.WPABinary, "-B", "-D", "nl80211", "-i", c.STA, "-c", conf, "-P", filepath.Join(c.CtrlDir, "wpa.pid")); err != nil {
+	args := []string{"-B", "-D", "nl80211", "-i", c.STA, "-c", conf, "-P", filepath.Join(c.CtrlDir, "wpa.pid")}
+	// With wpa_debug on, add -d -f so the supplicant's own view of the 4-way
+	// lands in a file. Deliberately NOT -K: that would print the PMK and PTK,
+	// and this repo has leaked secrets twice. Without it the key material is
+	// written as "[REMOVED]" while the message sequence -- which is the whole
+	// point -- stays legible.
+	if c.WPADebug {
+		args = append(args, "-d", "-f", d.wpaDebugPath())
+	}
+	if err := run(c.WPABinary, args...); err != nil {
 		return err
+	}
+	if c.WPADebug {
+		d.linkEv("wpa_debug", "on", d.wpaDebugPath())
 	}
 	sock := filepath.Join(c.CtrlDir, c.STA)
 	for i := 0; i < 100; i++ {
