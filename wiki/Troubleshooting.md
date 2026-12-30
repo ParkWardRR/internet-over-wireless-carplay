@@ -20,6 +20,30 @@ sudo nft list counters table inet carplayd
 
 **It comes back after a car restart.** After the first tap iOS mostly re-validates by itself across short absences (4–24 seconds, measured), but a real restart needs the tap again. Treat the tap as required and the automatic re-check as a bonus.
 
+## "Use For Internet" is missing, or the toggle does nothing
+
+**Check whether the box is actually serving that car before touching anything on the phone.** The toggle is the *last* link in a chain, and nothing you do in iOS Settings can substitute for the earlier ones:
+
+1. the box completes the WPA2 4-way handshake with the car
+2. carplayd serves it — link up, IPv6 ULA prefix advertised by RA, NAT and firewall wired
+3. the phone takes a SLAAC address in that prefix
+4. iOS's **Check For Internet Access** reaches `captive.apple.com` over the car network
+5. only then does **Use For Internet** appear
+
+If step 1 or 2 has not happened there is no route on that network for iOS to validate, so the toggle has nothing to switch on and will not appear. The *Check For Internet Access* button is always shown regardless — iOS does not hide it — so its presence tells you nothing. Tapping it simply fails.
+
+**Tell them apart in one command:**
+
+```sh
+curl -s localhost:9111/metrics | grep -E 'carplayd_serving|phone_probe_bytes|carplayd_upstream'
+```
+
+- `carplayd_serving{car="X"} 0` → the box is not on that car. The phone is not the problem; fix the join first. A car that is in range but never connects is usually the handshake being rejected — see *The client never associates*.
+- `serving 1`, `phone_probe_bytes 0` → the box is there and the tap has not landed. This is the case the first entry on this page is about.
+- `carplayd_upstream 0` → the box has the car but no internet behind it, so the check cannot pass however many times you tap.
+
+Hit live on 2026-12-29 in the F32, which had not authenticated since 2026-12-15: `serving{car="A"}` and both byte counters were flat zero, and the toggle could not appear. Reported as a toggle fault; it was the handshake, two layers down.
+
 ## CarPlay audio stutters when I use the internet hard
 
 **Cause:** everything is relayed by the head unit, so your download crosses the air twice and competes with CarPlay's own stream — and the head unit's relay collapses well before the Wi-Fi does.
